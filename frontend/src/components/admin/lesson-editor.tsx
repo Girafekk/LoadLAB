@@ -66,6 +66,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [lesson, setLesson] = useState<LessonAdmin | null>(null);
 
   const [title, setTitle] = useState("");
@@ -116,9 +117,10 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
   }, [lessonId]);
 
   async function saveMeta() {
-    if (!lesson) return;
+    if (!lesson || saving) return;
     setError(null);
     setMessage(null);
+    setSaving(true);
     try {
       const updated = await updateAdminLesson(lesson.id, {
         title,
@@ -130,11 +132,13 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
       setMessage(t.saved);
     } catch (error) {
       setError(adminErrorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function saveBlocks() {
-    if (!lesson) return;
+    if (!lesson || saving) return;
     setError(null);
     setMessage(null);
     const payload: BlockInput[] = [];
@@ -147,6 +151,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
         return;
       }
     }
+    setSaving(true);
     try {
       const updated = await replaceAdminBlocks(lesson.id, payload);
       setLesson(updated);
@@ -159,6 +164,8 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
       setMessage(t.saved);
     } catch (error) {
       setError(adminErrorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -251,7 +258,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
   }
 
   async function saveQuiz() {
-    if (!lesson) return;
+    if (!lesson || saving) return;
     setError(null);
     setMessage(null);
 
@@ -273,6 +280,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
       return;
     }
 
+    setSaving(true);
     try {
       const saved = await replaceAdminQuiz(lesson.id, {
         title: quizTitle,
@@ -290,6 +298,8 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
       setMessage(t.saved);
     } catch (error) {
       setError(adminErrorMessage(error));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -382,7 +392,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
               />
               {t.published}
             </label>
-            <Button size="lg" className="px-4" onClick={saveMeta}>
+            <Button size="lg" className="px-4" disabled={saving} onClick={saveMeta}>
               {t.save}
             </Button>
           </div>
@@ -457,7 +467,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
             </li>
           ))}
         </ul>
-        <Button size="lg" className="mt-3 px-4" onClick={saveBlocks}>
+        <Button size="lg" className="mt-3 px-4" disabled={saving} onClick={saveBlocks}>
           {t.saveBlocks}
         </Button>
       </section>
@@ -614,7 +624,7 @@ export function LessonEditor({ lessonId }: { lessonId: number }) {
               <Button variant="outline" size="sm" onClick={addQuestion}>
                 {t.addQuestion}
               </Button>
-              <Button size="lg" className="px-4" onClick={saveQuiz}>
+              <Button size="lg" className="px-4" disabled={saving} onClick={saveQuiz}>
                 {t.saveQuiz}
               </Button>
             </div>

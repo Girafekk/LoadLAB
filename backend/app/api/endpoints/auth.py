@@ -59,6 +59,11 @@ def register(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> UserRead:
+    if token_only and settings.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Режим token_only отключён в production",
+        )
     try:
         user, token = auth_service.register_user_with_session(db, data.email, data.password)
     except auth_service.EmailAlreadyRegisteredError:
@@ -91,6 +96,11 @@ def login(
     settings: Settings = Depends(get_settings),
     limiter: FailureRateLimiter = Depends(get_login_rate_limiter),
 ) -> UserRead:
+    if token_only and settings.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Режим token_only отключён в production",
+        )
     try:
         # Попытка занимается до проверки пароля: иначе параллельные запросы
         # успевали пройти лимит, пока первый ещё сверял хэш.

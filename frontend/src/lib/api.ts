@@ -269,12 +269,6 @@ export function fetchExamQuestions(
   return apiRequest<ExamQuestions>(`/exams/questions?${params}`, { signal });
 }
 
-export function submitExam(
-  answers: { question_id: number; option_ids: number[] }[],
-): Promise<ExamResult> {
-  return apiRequest<ExamResult>("/exams/submit", { method: "POST", body: { answers } });
-}
-
 export type SearchResult = {
   type: string;
   title: string;
@@ -282,36 +276,57 @@ export type SearchResult = {
   url: string;
 };
 
-export function searchCourse(query: string, signal?: AbortSignal): Promise<{
+export function searchCourse(
+  query: string,
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal,
+): Promise<{
   query: string;
   total: number;
   results: SearchResult[];
 }> {
-  return apiRequest(`/search?q=${encodeURIComponent(query)}`, { signal });
+  return apiRequest(
+    `/search?q=${encodeURIComponent(query)}&offset=${offset}&limit=${limit}`,
+    { signal },
+  );
+}
+
+export type ExamHistoryItem = {
+  id: number;
+  module_id: number | null;
+  correct: number;
+  total: number;
+  percent: number;
+  created_at: string;
+};
+
+export function submitExam(
+  answers: { question_id: number; option_ids: number[] }[],
+  moduleId: number | null,
+): Promise<ExamResult> {
+  return apiRequest<ExamResult>("/exams/submit", {
+    method: "POST",
+    body: { answers, module_id: moduleId },
+  });
+}
+
+export function fetchExamHistory(signal?: AbortSignal): Promise<ExamHistoryItem[]> {
+  return apiRequest<ExamHistoryItem[]>("/exams/history", { signal });
 }
 
 export async function registerUser(credentials: Credentials): Promise<SessionUser> {
-  const issued = await apiRequest<SessionUser>("/auth/register?token_only=true", {
-    method: "POST",
-    body: credentials,
-  });
-  return attachSession(issued.session_token ?? "");
+  await apiRequest<SessionUser>("/auth/register", { method: "POST", body: credentials });
+  const user = await fetchCurrentUser();
+  if (!user) throw new ApiError(401, "auth_error", "Сессия не создана");
+  return user;
 }
 
 export async function loginUser(credentials: Credentials): Promise<SessionUser> {
-  const issued = await apiRequest<SessionUser>("/auth/login?token_only=true", {
-    method: "POST",
-    body: credentials,
-  });
-  return attachSession(issued.session_token ?? "");
-}
-
-async function attachSession(token: string): Promise<SessionUser> {
-  if (!token) throw new ApiError(401, "auth_error", "Сессия не создана");
-  return apiRequest<SessionUser>("/auth/attach", {
-    method: "POST",
-    body: { session_token: token },
-  });
+  await apiRequest<SessionUser>("/auth/login", { method: "POST", body: credentials });
+  const user = await fetchCurrentUser();
+  if (!user) throw new ApiError(401, "auth_error", "Сессия не создана");
+  return user;
 }
 
 export function logoutUser(userId?: number): Promise<void> {

@@ -11,18 +11,28 @@ export function SearchPage() {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+  const [activeQuery, setActiveQuery] = useState("");
+  const pageCount = Math.max(1, Math.ceil((total ?? 0) / 50));
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (query.trim().length < 2) return;
+  async function runSearch(text: string, nextPage: number) {
     setError(null);
     try {
-      const data = await searchCourse(query.trim());
+      const data = await searchCourse(text, nextPage * 50, 50);
       setResults(data.results);
       setTotal(data.total);
     } catch {
       setError("Не удалось выполнить поиск.");
     }
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const text = query.trim();
+    if (text.length < 2) return;
+    setActiveQuery(text);
+    setPage(0);
+    void runSearch(text, 0);
   }
 
   return (
@@ -39,7 +49,39 @@ export function SearchPage() {
         />
         <Button type="submit">Найти</Button>
       </form>
-      {total !== null ? <p className="mt-3 text-sm text-muted-foreground">Найдено: {total}</p> : null}
+      {total !== null ? (
+        <>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Найдено: {total} · страница {page + 1} из {pageCount}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page === 0}
+              onClick={() => {
+                const next = page - 1;
+                setPage(next);
+                void runSearch(activeQuery, next);
+              }}
+            >
+              ← Назад
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={page + 1 >= pageCount}
+              onClick={() => {
+                const next = page + 1;
+                setPage(next);
+                void runSearch(activeQuery, next);
+              }}
+            >
+              Вперёд →
+            </Button>
+          </div>
+        </>
+      ) : null}
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
       <ul className="mt-4 space-y-2">
         {results.map((item) => (

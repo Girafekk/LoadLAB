@@ -342,18 +342,6 @@ def build_preview(path: Path, text: str, fallback_title: str) -> tuple[str, dict
     return token, draft
 
 
-def read_preview(token: str) -> dict[str, Any]:
-    if not re.fullmatch(r"[a-f0-9]{32}", token):
-        raise CourseImportError("Некорректный предпросмотр.")
-    path = _draft_dir() / f"{token}.json"
-    if not path.exists():
-        raise CourseImportError("Предпросмотр не найден или устарел.")
-    if time.time() - path.stat().st_mtime > 24 * 60 * 60:
-        path.unlink(missing_ok=True)
-        raise CourseImportError("Предпросмотр устарел. Загрузите файл снова.")
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def approve_preview(db: Session, token: str) -> Course:
     if not re.fullmatch(r"[a-f0-9]{32}", token):
         raise CourseImportError("Некорректный предпросмотр.")

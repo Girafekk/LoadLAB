@@ -7,8 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.deps import get_current_user
 from app.db.session import get_db
-from app.models import Lesson, Module, Quiz, QuizQuestion
+from app.models import Course, ExamAttempt, Lesson, Module, Quiz, QuizQuestion, User
 
 router = APIRouter(prefix="/exams", tags=["Экзамены"])
 
@@ -20,6 +21,7 @@ class ExamAnswer(BaseModel):
 
 class ExamSubmit(BaseModel):
     answers: list[ExamAnswer]
+    module_id: int | None = None
 
 
 @router.get("/modules", summary="Модули для контрольных")
@@ -27,8 +29,14 @@ def modules(db: Session = Depends(get_db)) -> list[dict]:
     rows = db.execute(
         select(Module.id, Module.title, Module.position, func.count(QuizQuestion.id))
         .join(Lesson, Lesson.module_id == Module.id)
+        .join(Course, Course.id == Module.course_id)
         .join(Quiz, Quiz.lesson_id == Lesson.id)
         .join(QuizQuestion, QuizQuestion.quiz_id == Quiz.id)
+        .where(
+            Course.is_published.is_(True),
+            Lesson.is_published.is_(True),
+            Quiz.is_published.is_(True),
+        )
         .group_by(Module.id, Module.title, Module.position)
         .order_by(Module.position)
     ).all()
@@ -48,6 +56,13 @@ def questions(
         select(QuizQuestion)
         .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
         .join(Lesson, Lesson.id == Quiz.lesson_id)
+        .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
+        .where(
+            Course.is_published.is_(True),
+            Lesson.is_published.is_(True),
+            Quiz.is_published.is_(True),
+        )
         .options(selectinload(QuizQuestion.options))
     )
     if module_id:
@@ -71,13 +86,28 @@ def questions(
 
 
 @router.post("/submit", summary="Проверить экзамен")
-def submit(data: ExamSubmit, db: Session = Depends(get_db)) -> dict:
+def submit(
+    data: ExamSubmit,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     if not data.answers:
         raise HTTPException(status_code=422, detail="Нет ответов")
+    if data.module_id is not None and db.get(Module, data.module_id) is None:
+        raise HTTPException(status_code=422, detail="Модуль не найден")
     ids = [answer.question_id for answer in data.answers]
     items = db.scalars(
         select(QuizQuestion)
-        .where(QuizQuestion.id.in_(ids))
+        .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
+        .join(Lesson, Lesson.id == Quiz.lesson_id)
+        .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
+        .where(
+            QuizQuestion.id.in_(ids),
+            Course.is_published.is_(True),
+            Lesson.is_published.is_(True),
+            Quiz.is_published.is_(True),
+        )
         .options(selectinload(QuizQuestion.options))
     ).all()
     by_id = {item.id: item for item in items}
@@ -99,9 +129,44 @@ def submit(data: ExamSubmit, db: Session = Depends(get_db)) -> dict:
                 "explanation": item.explanation,
             }
         )
+    percent = round(correct_count * 100 / len(details)) if details else 0
+    db.add(
+        ExamAttempt(
+            user_id=user.id,
+            module_id=data.module_id,
+            correct=correct_count,
+            total=len(details),
+            percent=percent,
+        )
+    )
+    db.commit()
     return {
         "total": len(details),
         "correct": correct_count,
-        "percent": round(correct_count * 100 / len(details)) if details else 0,
+        "percent": percent,
         "details": details,
     }
+
+
+@router.get("/history", summary="История экзаменов ученика")
+def history(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    attempts = db.scalars(
+        select(ExamAttempt)
+        .where(ExamAttempt.user_id == user.id)
+        .order_by(ExamAttempt.created_at.desc())
+        .limit(20)
+    ).all()
+    return [
+        {
+            "id": item.id,
+            "module_id": item.module_id,
+            "correct": item.correct,
+            "total": item.total,
+            "percent": item.percent,
+            "created_at": item.created_at,
+        }
+        for item in attempts
+    ]

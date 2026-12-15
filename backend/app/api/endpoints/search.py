@@ -7,24 +7,34 @@ from sqlalchemy import Text, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models import InterviewQuestion, Lesson, LessonBlock, Module, Quiz, QuizQuestion
+from app.models import Course, InterviewQuestion, Lesson, LessonBlock, Module, Quiz, QuizQuestion
 
 router = APIRouter(prefix="/search", tags=["Поиск"])
 
 
 @router.get("", summary="Поиск по материалам")
-def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(get_db)) -> dict:
-    pattern = f"%{q}%"
+def search(
+    q: str = Query(min_length=2, max_length=80),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> dict:
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
     results: list[dict] = []
 
     lessons = db.execute(
         select(Lesson.id, Lesson.title, Module.title)
         .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
         .where(
+            Course.is_published.is_(True),
             Lesson.is_published.is_(True),
-            or_(Lesson.title.ilike(pattern), Lesson.summary.ilike(pattern)),
+            or_(
+                Lesson.title.ilike(pattern, escape="\\"),
+                Lesson.summary.ilike(pattern, escape="\\"),
+            ),
         )
-        .limit(20)
     ).all()
     for lesson_id, title, module_title in lessons:
         results.append(
@@ -39,13 +49,14 @@ def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(ge
     blocks = db.execute(
         select(Lesson.id, Lesson.title, Module.title)
         .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
         .join(LessonBlock, LessonBlock.lesson_id == Lesson.id)
         .where(
+            Course.is_published.is_(True),
             Lesson.is_published.is_(True),
-            cast(LessonBlock.content, Text).ilike(pattern),
+            cast(LessonBlock.content, Text).ilike(pattern, escape="\\"),
         )
         .distinct()
-        .limit(20)
     ).all()
     for lesson_id, title, module_title in blocks:
         results.append(
@@ -61,11 +72,16 @@ def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(ge
         select(QuizQuestion.id, QuizQuestion.text, Lesson.id, Lesson.title)
         .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
         .join(Lesson, Lesson.id == Quiz.lesson_id)
+        .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
         .where(
+            Course.is_published.is_(True),
             Lesson.is_published.is_(True),
-            or_(QuizQuestion.text.ilike(pattern), QuizQuestion.explanation.ilike(pattern)),
+            or_(
+                QuizQuestion.text.ilike(pattern, escape="\\"),
+                QuizQuestion.explanation.ilike(pattern, escape="\\"),
+            ),
         )
-        .limit(20)
     ).all()
     for _question_id, text, lesson_id, lesson_title in questions:
         results.append(
@@ -78,15 +94,13 @@ def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(ge
         )
 
     interview = db.scalars(
-        select(InterviewQuestion)
-        .where(
+        select(InterviewQuestion).where(
             InterviewQuestion.status == "approved",
             or_(
-                InterviewQuestion.text.ilike(pattern),
-                InterviewQuestion.reference_answer.ilike(pattern),
+                InterviewQuestion.text.ilike(pattern, escape="\\"),
+                InterviewQuestion.reference_answer.ilike(pattern, escape="\\"),
             ),
         )
-        .limit(20)
     ).all()
     for item in interview:
         results.append(
@@ -98,7 +112,6 @@ def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(ge
             }
         )
 
-    # Дедупликация по url+title, сохраняя первый тип.
     seen: set[tuple[str, str]] = set()
     unique = []
     for item in results:
@@ -106,4 +119,4 @@ def search(q: str = Query(min_length=2, max_length=80), db: Session = Depends(ge
         if key not in seen:
             seen.add(key)
             unique.append(item)
-    return {"query": q, "total": len(unique), "results": unique[:50]}
+    return {"query": q, "total": len(unique), "results": unique[offset : offset + limit]}

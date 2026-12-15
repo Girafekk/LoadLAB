@@ -4,13 +4,13 @@ export const siteConfig = {
   tagline: "Платформа для обучения нагрузочному тестированию",
   learnHref: "/learn",
   nav: [
-    { label: "О платформе", href: "/#about" },
+    { label: "О проекте", href: "/#about" },
     { label: "Курс", href: "/#course" },
-    { label: "Преимущества", href: "/#advantages" },
+    { label: "Почему мы", href: "/#advantages" },
     { label: "Программа", href: "/learn" },
     { label: "Тренажёры", href: "/trainers" },
     { label: "Разборы", href: "/interviews" },
     { label: "Экзамен", href: "/exams" },
-    { label: "Пробное собеседование", href: "/mock-interview" },
+    { label: "Собеседование", href: "/mock-interview" },
   ],
 } as const;

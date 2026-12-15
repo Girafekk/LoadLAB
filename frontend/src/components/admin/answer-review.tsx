@@ -12,19 +12,22 @@ export function AnswerReview() {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    fetchReviewQueue(status, 0, 25)
+    fetchReviewQueue(status, page * 25, 25)
       .then((data) => {
         setItems(data.items);
         setCounts(data.counts);
         setTotal(data.total);
+        const maxPage = Math.max(0, Math.ceil(data.total / 25) - 1);
+        if (page > maxPage) setPage(maxPage);
       })
       .catch(() => setError("Не удалось загрузить очередь."));
-  }, [status, reload]);
+  }, [status, page, reload]);
 
   function patchLocal(id: number, patch: Partial<ReviewItem>) {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -58,12 +61,33 @@ export function AnswerReview() {
             size="sm"
             variant={status === value ? "default" : "outline"}
             aria-pressed={status === value}
-            onClick={() => setStatus(value)}
+            onClick={() => {
+              setStatus(value);
+              setPage(0);
+            }}
           >
             {value === "pending" ? "Ожидают" : value === "approved" ? "Приняты" : "Отклонены"} ({counts[value] ?? 0})
           </Button>
         ))}
-        <span className="text-sm text-muted-foreground">Всего: {total}</span>
+        <span className="text-sm text-muted-foreground">
+          Всего: {total} · страница {page + 1} из {Math.max(1, Math.ceil(total / 25))}
+        </span>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={page === 0}
+          onClick={() => setPage((value) => Math.max(0, value - 1))}
+        >
+          ← Назад
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={page + 1 >= Math.max(1, Math.ceil(total / 25))}
+          onClick={() => setPage((value) => value + 1)}
+        >
+          Вперёд →
+        </Button>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
       <div className="mt-4 space-y-4">

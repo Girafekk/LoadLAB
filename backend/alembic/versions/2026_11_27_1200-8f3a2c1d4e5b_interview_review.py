@@ -5,13 +5,11 @@ Revises: dccb1b8eb59c
 Create Date: 2026-11-27
 """
 
-from typing import Sequence, Union
-
 import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8f3a2c1d4e5b"
-down_revision: Union[str, None] = "dccb1b8eb59c"
+down_revision: str | None = "dccb1b8eb59c"
 branch_labels = None
 depends_on = None
 

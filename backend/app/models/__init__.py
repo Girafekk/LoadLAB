@@ -7,6 +7,7 @@
 from app.models.ai_teacher_message import AiTeacherMessage
 from app.models.cheatsheet import Cheatsheet
 from app.models.course import Course
+from app.models.exam_attempt import ExamAttempt
 from app.models.interview import (
     InterviewQuestion,
     InterviewQuestionAlias,
@@ -34,6 +35,7 @@ __all__ = [
     "AiTeacherMessage",
     "Cheatsheet",
     "Course",
+    "ExamAttempt",
     "InterviewQuestion",
     "InterviewQuestionAlias",
     "InterviewQuestionSource",

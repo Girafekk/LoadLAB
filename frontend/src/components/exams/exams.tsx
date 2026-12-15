@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { examsContent as t } from "@/content/exams";
-import { fetchExamModules, fetchExamQuestions, submitExam } from "@/lib/api";
+import { ApiError, fetchExamHistory, fetchExamModules, fetchExamQuestions, submitExam } from "@/lib/api";
+import type { ExamHistoryItem } from "@/lib/api";
 import type { ExamModule, ExamQuestion, ExamResult } from "@/lib/exam-types";
 
 type Answers = Record<number, number[]>;
@@ -16,8 +17,10 @@ export function Exams() {
   const [answers, setAnswers] = useState<Answers>({});
   const [result, setResult] = useState<ExamResult | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "ready">("loading");
+  const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<number | "final" | null>(null);
   const [history, setHistory] = useState<{ title: string; percent: number; date: string }[]>([]);
+  const [remoteHistory, setRemoteHistory] = useState<ExamHistoryItem[]>([]);
 
   useEffect(() => {
     fetchExamModules()
@@ -26,6 +29,9 @@ export function Exams() {
         setStatus("idle");
       })
       .catch(() => setStatus("error"));
+    fetchExamHistory()
+      .then(setRemoteHistory)
+      .catch(() => {});
     try {
       const frame = requestAnimationFrame(() => {
         try {
@@ -43,6 +49,7 @@ export function Exams() {
   async function start(moduleId: number | "final") {
     setActive(moduleId);
     setStatus("loading");
+    setError(null);
     setResult(null);
     setAnswers({});
     try {
@@ -71,8 +78,15 @@ export function Exams() {
       question_id: question.id,
       option_ids: answers[question.id] ?? [],
     }));
-    const data = await submitExam(payload);
-    setResult(data);
+    let data: ExamResult;
+    try {
+      data = await submitExam(payload, active === "final" ? null : active);
+      setResult(data);
+      fetchExamHistory().then(setRemoteHistory).catch(() => {});
+    } catch (error) {
+      setError(error instanceof ApiError && error.status === 401 ? "Войдите, чтобы сохранить результат." : t.error);
+      return;
+    }
     const title = active === "final" ? t.final : modules.find((m) => m.id === active)?.title ?? "";
     const next = [{ title, percent: data.percent, date: new Date().toLocaleString("ru-RU") }, ...history].slice(0, 5);
     setHistory(next);
@@ -105,6 +119,7 @@ export function Exams() {
 
       {status === "loading" ? <p className="mt-6 text-sm text-muted-foreground">{t.loading}</p> : null}
       {status === "error" ? <p className="mt-6 text-sm text-destructive">{t.error}</p> : null}
+      {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
       {status === "ready" && !result ? (
         <section className="mt-6 space-y-4">
           <p className="text-sm text-muted-foreground">{t.choose}</p>
@@ -144,6 +159,19 @@ export function Exams() {
             ))}
           </div>
           <Button className="mt-4" variant="outline" onClick={() => setResult(null)}>{t.again}</Button>
+        </section>
+      ) : null}
+
+      {remoteHistory.length ? (
+        <section className="mt-6 rounded-xl border bg-card p-5">
+          <h2 className="text-sm font-semibold">История на сервере</h2>
+          <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+            {remoteHistory.map((item) => (
+              <li key={item.id}>
+                {item.module_id ? `Модуль ${item.module_id}` : "Итоговый экзамен"}: {item.correct}/{item.total} · {item.percent} %
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 
