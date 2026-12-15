@@ -90,3 +90,26 @@ def test_kafka_partition_answer_explains_consumer_group():
     question = _question(9, 11, 10)
     assert "consumer group" in question["explanation"]
     assert "3+2" in question["explanation"]
+
+
+def test_scenario_quizzes_require_more_than_option_length():
+    for week, lesson in ((6, 4), (6, 5), (6, 7), (9, 7), (9, 11)):
+        questions = WEEKS[week][lesson - 1]["questions"]
+        for choose in (min, max):
+            # Считаем даже ничьи в пользу угадывающего.
+            hits = 0
+            for question in questions:
+                options = question["options"]
+                target = choose(len(text) for text, _ in options)
+                hits += any(correct and len(text) == target for text, correct in options)
+            assert hits < 8, (week, lesson, choose.__name__, hits)
+
+
+def test_examples_match_python_and_sql_semantics():
+    def correct(week, lesson, position):
+        return [s for s, ok in _question(week, lesson, position)["options"] if ok]
+
+    assert str("420" * 2) in correct(4, 5, 5)[0]
+    assert "COUNT(o.id)" in correct(8, 5, 4)
+    assert "LEFT JOIN" in _question(8, 5, 4)["text"]
+    assert correct(7, 2, 7) == ["400 мс"]

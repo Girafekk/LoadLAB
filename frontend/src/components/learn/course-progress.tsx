@@ -169,33 +169,47 @@ export function CourseProgress() {
       {lessons.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">{t.progressEmpty}</p>
       ) : (
-        <ul className="mt-4 space-y-2">
-          {lessons.map((lesson) => (
-            <li key={lesson.id}>
-              <Link
-                href={`/learn/lessons/${lesson.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-input bg-background px-4 py-3 transition-colors hover:bg-muted"
-              >
-                <span className="min-w-0">
-                  <span className="block text-xs text-muted-foreground">
-                    {t.week(lesson.modulePosition)} · {lesson.moduleTitle}
+        <div className="mt-4 space-y-2">
+          {course.modules.map((module, moduleIndex) => {
+            const open =
+              (progress?.next_lesson_id
+                ? module.lessons.some((lesson) => lesson.id === progress.next_lesson_id)
+                : moduleIndex === 0) || moduleIndex === 0;
+            const completed = module.lessons.filter((lesson) => lesson.is_completed).length;
+            return (
+              <details key={module.id} open={open} className="rounded-lg border bg-background">
+                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
+                  <span>{t.week(module.position)} · {module.title}</span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {completed}/{module.lessons.length} · {t.duration(module.lessons.reduce((total, lesson) => total + lesson.estimated_minutes, 0))}
                   </span>
-                  <span className="mt-0.5 block text-sm font-medium">{lesson.title}</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <Badge variant="secondary">{t.duration(lesson.estimated_minutes)}</Badge>
-                  {progress ? (
-                    <Badge variant={lesson.is_completed ? "default" : "outline"}>
-                      {lesson.is_completed ? t.completed : t.incomplete}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">{t.available}</Badge>
-                  )}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </summary>
+                <ul className="space-y-2 border-t p-3">
+                  {module.lessons.map((lesson) => (
+                    <li key={lesson.id}>
+                      <Link
+                        href={`/learn/lessons/${lesson.id}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 py-2 transition-colors hover:bg-muted"
+                      >
+                        <span className="min-w-0 text-sm font-medium">{lesson.title}</span>
+                        <span className="flex items-center gap-2">
+                          <Badge variant="secondary">{t.duration(lesson.estimated_minutes)}</Badge>
+                          {progress ? (
+                            <Badge variant={lesson.is_completed ? "default" : "outline"}>
+                              {lesson.is_completed ? t.completed : t.incomplete}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline">{t.available}</Badge>
+                          )}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
       )}
     </section>
   );

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.db.content.interview_groups import GROUP_BY_MEMBER
 from app.models import (
     InterviewQuestion,
     MockInterview,
@@ -66,14 +68,21 @@ def session_view(interview: MockInterview) -> MockSession:
 
 
 def start(db: Session, user: User, count: int = 5) -> MockSession:
-    questions = list(
-        db.scalars(
-            select(InterviewQuestion)
-            .where(InterviewQuestion.status == "approved")
-            .order_by(func.random())
-            .limit(count)
-        )
+    candidates = list(
+        db.scalars(select(InterviewQuestion).where(InterviewQuestion.status == "approved"))
     )
+    random.shuffle(candidates)
+    questions: list[InterviewQuestion] = []
+    used_groups: set[int] = set()
+    for candidate in candidates:
+        group = GROUP_BY_MEMBER.get(candidate.id)
+        if group is not None and group in used_groups:
+            continue
+        questions.append(candidate)
+        if group is not None:
+            used_groups.add(group)
+        if len(questions) == count:
+            break
     if not questions:
         raise MockInterviewError("Сначала подтвердите вопросы в банке")
     if len(questions) < count:
