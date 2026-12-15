@@ -1,4 +1,4 @@
-"""Экзамены: фильтры публикации, проверка и история."""
+"""Экзамены: снимок вопросов, проверка, история и негативные сценарии."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 from app.db.demo_lesson import publish_demo_lesson
 from app.db.demo_quiz import publish_demo_quiz
 from app.db.seed import seed_curriculum
-from app.models import Course, Module, Quiz, QuizQuestion
+from app.models import Course, Lesson, Module, Quiz, QuizOption, QuizQuestion
 from tests.api.helpers import register
 
 
@@ -17,60 +17,160 @@ def _prepare(db) -> None:
     db.commit()
 
 
-def _correct_answers(db) -> list[dict]:
-    quiz = db.scalar(select(Quiz).where(Quiz.is_published.is_(True)))
-    questions = db.scalars(
+def _start(api_client, module_id: int | None) -> dict:
+    response = api_client.post("/api/v1/exams/start", json={"module_id": module_id})
+    assert response.status_code == 200
+    return response.json()
+
+
+def _answers_from_db(db, attempt: dict) -> list[dict]:
+    ids = [question["id"] for question in attempt["questions"]]
+    items = db.scalars(
         select(QuizQuestion)
-        .where(QuizQuestion.quiz_id == quiz.id)
+        .where(QuizQuestion.id.in_(ids))
         .options(selectinload(QuizQuestion.options))
-        .order_by(QuizQuestion.position)
     ).all()
+    by_id = {item.id: item for item in items}
     return [
         {
-            "question_id": item.id,
-            "option_ids": [option.id for option in item.options if option.is_correct],
+            "question_id": question_id,
+            "option_ids": [option.id for option in by_id[question_id].options if option.is_correct],
         }
-        for item in questions
+        for question_id in ids
     ]
 
 
-def test_guest_cannot_submit_exam(api_client, db_session):
+def test_guest_cannot_start_or_submit_exam(api_client, db_session):
     _prepare(db_session)
-    response = api_client.post("/api/v1/exams/submit", json={"answers": []})
-    assert response.status_code == 401
+    assert api_client.post("/api/v1/exams/start", json={"module_id": None}).status_code == 401
+    assert (
+        api_client.post("/api/v1/exams/submit", json={"attempt_id": 1, "answers": []}).status_code
+        == 401
+    )
 
 
-def test_exam_does_not_return_correct_flags_and_saves_history(api_client, db_session):
+def test_exam_starts_with_server_snapshot_and_saves_history(api_client, db_session):
     _prepare(db_session)
     register(api_client, email="exam@example.com")
-    questions = api_client.get("/api/v1/exams/questions?limit=30")
-    assert questions.status_code == 200
-    data = questions.json()
-    assert data["total"] == 10
+    module_id = db_session.scalar(select(Module.id).order_by(Module.id))
+    attempt = _start(api_client, module_id)
+    assert attempt["total"] == 10
     assert all(
         "is_correct" not in option
-        for question in data["questions"]
+        for question in attempt["questions"]
         for option in question["options"]
     )
 
-    module_id = db_session.scalar(select(Module.id).order_by(Module.id))
     result = api_client.post(
         "/api/v1/exams/submit",
-        json={"answers": _correct_answers(db_session), "module_id": module_id},
+        json={
+            "attempt_id": attempt["attempt_id"],
+            "answers": _answers_from_db(db_session, attempt),
+        },
     )
     assert result.status_code == 200
     assert result.json()["percent"] == 100
+    repeated = api_client.post(
+        "/api/v1/exams/submit",
+        json={
+            "attempt_id": attempt["attempt_id"],
+            "answers": _answers_from_db(db_session, attempt),
+        },
+    )
+    assert repeated.status_code == 409
     history = api_client.get("/api/v1/exams/history")
     assert history.status_code == 200
     assert len(history.json()) == 1
     assert history.json()[0]["percent"] == 100
+    assert history.json()[0]["module_title"]
 
 
-def test_exam_hides_draft_course(api_client, db_session):
+def test_exam_rejects_duplicate_questions(api_client, db_session):
+    _prepare(db_session)
+    register(api_client, email="duplicate@example.com")
+    module_id = db_session.scalar(select(Module.id).order_by(Module.id))
+    attempt = _start(api_client, module_id)
+    answers = _answers_from_db(db_session, attempt)
+    duplicate = [
+        {"question_id": attempt["questions"][0]["id"], "option_ids": answers[0]["option_ids"]}
+        for _ in range(len(attempt["questions"]))
+    ]
+    response = api_client.post(
+        "/api/v1/exams/submit",
+        json={"attempt_id": attempt["attempt_id"], "answers": duplicate},
+    )
+    assert response.status_code == 422
+
+
+def test_exam_rejects_foreign_module_and_unknown_questions(api_client, db_session):
+    _prepare(db_session)
+    register(api_client, email="foreign@example.com")
+    module_id = db_session.scalar(select(Module.id).order_by(Module.id))
+    attempt = _start(api_client, module_id)
+    answers = _answers_from_db(db_session, attempt)
+
+    unknown = answers[:-1] + [{"question_id": 999999, "option_ids": [1]}]
+    response = api_client.post(
+        "/api/v1/exams/submit",
+        json={"attempt_id": attempt["attempt_id"], "answers": unknown},
+    )
+    assert response.status_code == 422
+
+    foreign_lesson = db_session.scalar(
+        select(Lesson).where(Lesson.module_id != module_id).order_by(Lesson.id)
+    )
+    foreign_quiz = Quiz(lesson_id=foreign_lesson.id, title="Чужой квиз", is_published=True)
+    db_session.add(foreign_quiz)
+    db_session.flush()
+    foreign_question = QuizQuestion(
+        quiz_id=foreign_quiz.id,
+        kind="theory",
+        text="Чужой вопрос",
+        explanation="Нет",
+        position=1,
+    )
+    db_session.add(foreign_question)
+    db_session.flush()
+    foreign_option = QuizOption(
+        question_id=foreign_question.id, text="Да", is_correct=True, position=1
+    )
+    db_session.add(foreign_option)
+    db_session.commit()
+    foreign = answers[:-1] + [
+        {"question_id": foreign_question.id, "option_ids": [foreign_option.id]}
+    ]
+    response = api_client.post(
+        "/api/v1/exams/submit",
+        json={"attempt_id": attempt["attempt_id"], "answers": foreign},
+    )
+    assert response.status_code == 422
+
+
+def test_exam_history_is_isolated_between_users(api_client, db_session):
+    _prepare(db_session)
+    register(api_client, email="first@example.com")
+    module_id = db_session.scalar(select(Module.id).order_by(Module.id))
+    attempt = _start(api_client, module_id)
+    submitted = api_client.post(
+        "/api/v1/exams/submit",
+        json={
+            "attempt_id": attempt["attempt_id"],
+            "answers": _answers_from_db(db_session, attempt),
+        },
+    )
+    assert submitted.status_code == 200
+    assert len(api_client.get("/api/v1/exams/history").json()) == 1
+    assert api_client.post("/api/v1/auth/logout").status_code == 204
+    register(api_client, email="second@example.com")
+    assert api_client.get("/api/v1/exams/history").json() == []
+
+
+def test_exam_content_is_not_available_when_course_is_draft(api_client, db_session):
     _prepare(db_session)
     course = db_session.scalar(select(Course).where(Course.slug == "load-testing"))
     course.is_published = False
     db_session.commit()
-    response = api_client.get("/api/v1/exams/questions?limit=30")
-    assert response.status_code == 200
-    assert response.json()["total"] == 0
+    assert api_client.get("/api/v1/exams/modules").json() == []
+    register(api_client, email="draft@example.com")
+    response = api_client.post("/api/v1/exams/start", json={"module_id": None})
+    assert response.status_code == 422

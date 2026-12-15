@@ -34,8 +34,8 @@ import type {
 } from "@/lib/interview-types";
 import type {
   ExamModule,
-  ExamQuestions,
   ExamResult,
+  ExamStartResult,
 } from "@/lib/exam-types";
 import type {
   MockAnswerResult,
@@ -259,14 +259,11 @@ export function fetchExamModules(signal?: AbortSignal): Promise<ExamModule[]> {
   return apiRequest<ExamModule[]>("/exams/modules", { signal });
 }
 
-export function fetchExamQuestions(
-  moduleId: number,
-  limit: number,
-  signal?: AbortSignal,
-): Promise<ExamQuestions> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (moduleId) params.set("module_id", String(moduleId));
-  return apiRequest<ExamQuestions>(`/exams/questions?${params}`, { signal });
+export function startExam(moduleId: number | null): Promise<ExamStartResult> {
+  return apiRequest<ExamStartResult>("/exams/start", {
+    method: "POST",
+    body: { module_id: moduleId },
+  });
 }
 
 export type SearchResult = {
@@ -295,6 +292,7 @@ export function searchCourse(
 export type ExamHistoryItem = {
   id: number;
   module_id: number | null;
+  module_title: string | null;
   correct: number;
   total: number;
   percent: number;
@@ -302,12 +300,12 @@ export type ExamHistoryItem = {
 };
 
 export function submitExam(
+  attemptId: number,
   answers: { question_id: number; option_ids: number[] }[],
-  moduleId: number | null,
 ): Promise<ExamResult> {
   return apiRequest<ExamResult>("/exams/submit", {
     method: "POST",
-    body: { answers, module_id: moduleId },
+    body: { attempt_id: attemptId, answers },
   });
 }
 

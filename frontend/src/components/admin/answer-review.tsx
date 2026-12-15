@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,17 @@ export function AnswerReview() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const draftsRef = useRef<Record<number, Partial<ReviewItem>>>({});
 
   useEffect(() => {
     fetchReviewQueue(status, page * 25, 25)
       .then((data) => {
-        setItems(data.items);
+        setItems(
+          data.items.map((item) => ({
+            ...item,
+            ...(draftsRef.current[item.id] ?? {}),
+          })),
+        );
         setCounts(data.counts);
         setTotal(data.total);
         const maxPage = Math.max(0, Math.ceil(data.total / 25) - 1);
@@ -30,6 +36,7 @@ export function AnswerReview() {
   }, [status, page, reload]);
 
   function patchLocal(id: number, patch: Partial<ReviewItem>) {
+    draftsRef.current[id] = { ...(draftsRef.current[id] ?? {}), ...patch };
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
 
@@ -43,6 +50,7 @@ export function AnswerReview() {
         reference_answer: item.reference_answer,
         answer_criteria: item.answer_criteria,
       });
+      delete draftsRef.current[item.id];
       setItems((current) => current.filter((row) => row.id !== item.id));
       setReload((value) => value + 1);
     } catch {

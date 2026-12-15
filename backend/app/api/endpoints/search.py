@@ -35,6 +35,7 @@ def search(
                 Lesson.summary.ilike(pattern, escape="\\"),
             ),
         )
+        .order_by(Lesson.id)
     ).all()
     for lesson_id, title, module_title in lessons:
         results.append(
@@ -57,6 +58,7 @@ def search(
             cast(LessonBlock.content, Text).ilike(pattern, escape="\\"),
         )
         .distinct()
+        .order_by(Lesson.id)
     ).all()
     for lesson_id, title, module_title in blocks:
         results.append(
@@ -77,11 +79,13 @@ def search(
         .where(
             Course.is_published.is_(True),
             Lesson.is_published.is_(True),
+            Quiz.is_published.is_(True),
             or_(
                 QuizQuestion.text.ilike(pattern, escape="\\"),
                 QuizQuestion.explanation.ilike(pattern, escape="\\"),
             ),
         )
+        .order_by(QuizQuestion.id)
     ).all()
     for _question_id, text, lesson_id, lesson_title in questions:
         results.append(
@@ -94,13 +98,15 @@ def search(
         )
 
     interview = db.scalars(
-        select(InterviewQuestion).where(
+        select(InterviewQuestion)
+        .where(
             InterviewQuestion.status == "approved",
             or_(
                 InterviewQuestion.text.ilike(pattern, escape="\\"),
                 InterviewQuestion.reference_answer.ilike(pattern, escape="\\"),
             ),
         )
+        .order_by(InterviewQuestion.id)
     ).all()
     for item in interview:
         results.append(

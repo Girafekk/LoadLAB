@@ -1,63 +1,75 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { examsContent as t } from "@/content/exams";
-import { ApiError, fetchExamHistory, fetchExamModules, fetchExamQuestions, submitExam } from "@/lib/api";
+import {
+  ApiError,
+  fetchExamHistory,
+  fetchExamModules,
+  startExam,
+  submitExam,
+} from "@/lib/api";
 import type { ExamHistoryItem } from "@/lib/api";
 import type { ExamModule, ExamQuestion, ExamResult } from "@/lib/exam-types";
+import { cn } from "@/lib/utils";
 
 type Answers = Record<number, number[]>;
 
 export function Exams() {
+  const { status: authStatus } = useAuth();
   const [modules, setModules] = useState<ExamModule[]>([]);
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [answers, setAnswers] = useState<Answers>({});
+  const [attemptId, setAttemptId] = useState<number | null>(null);
   const [result, setResult] = useState<ExamResult | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "error" | "ready">("loading");
+  const [loadStatus, setLoadStatus] = useState<"idle" | "loading" | "error" | "ready">("loading");
   const [error, setError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [active, setActive] = useState<number | "final" | null>(null);
-  const [history, setHistory] = useState<{ title: string; percent: number; date: string }[]>([]);
   const [remoteHistory, setRemoteHistory] = useState<ExamHistoryItem[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetchExamModules()
       .then((data) => {
         setModules(data);
-        setStatus("idle");
+        setLoadStatus("idle");
       })
-      .catch(() => setStatus("error"));
-    fetchExamHistory()
-      .then(setRemoteHistory)
-      .catch(() => {});
-    try {
-      const frame = requestAnimationFrame(() => {
-        try {
-          setHistory(JSON.parse(localStorage.getItem("loadlab:exam-history") ?? "[]"));
-        } catch {
-          setHistory([]);
-        }
-      });
-      return () => cancelAnimationFrame(frame);
-    } catch {
-      // localStorage может быть недоступен; история просто пустая.
-    }
+      .catch(() => setLoadStatus("error"));
   }, []);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated") {
+      return;
+    }
+    fetchExamHistory()
+      .then((data) => {
+        setRemoteHistory(data);
+        setHistoryError(null);
+      })
+      .catch(() => setHistoryError("Не удалось загрузить историю экзаменов."));
+  }, [authStatus]);
 
   async function start(moduleId: number | "final") {
     setActive(moduleId);
-    setStatus("loading");
+    setLoadStatus("loading");
     setError(null);
     setResult(null);
     setAnswers({});
+    setAttemptId(null);
     try {
-      const data = await fetchExamQuestions(moduleId === "final" ? 0 : moduleId, moduleId === "final" ? 20 : 10);
+      const data = await startExam(moduleId === "final" ? null : moduleId);
       setQuestions(data.questions);
-      setStatus(data.questions.length ? "ready" : "error");
-    } catch {
-      setStatus("error");
+      setAttemptId(data.attempt_id);
+      setLoadStatus(data.questions.length ? "ready" : "error");
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? t.loginRequired : t.error);
+      setLoadStatus("error");
     }
   }
 
@@ -74,23 +86,46 @@ export function Exams() {
   }
 
   async function check() {
-    const payload = questions.map((question) => ({
-      question_id: question.id,
-      option_ids: answers[question.id] ?? [],
-    }));
-    let data: ExamResult;
-    try {
-      data = await submitExam(payload, active === "final" ? null : active);
-      setResult(data);
-      fetchExamHistory().then(setRemoteHistory).catch(() => {});
-    } catch (error) {
-      setError(error instanceof ApiError && error.status === 401 ? "Войдите, чтобы сохранить результат." : t.error);
+    if (!attemptId || submitting) return;
+    if (questions.some((question) => !(answers[question.id]?.length))) {
+      setError(t.answerAll);
       return;
     }
-    const title = active === "final" ? t.final : modules.find((m) => m.id === active)?.title ?? "";
-    const next = [{ title, percent: data.percent, date: new Date().toLocaleString("ru-RU") }, ...history].slice(0, 5);
-    setHistory(next);
-    localStorage.setItem("loadlab:exam-history", JSON.stringify(next));
+    setError(null);
+    setSubmitting(true);
+    try {
+      const payload = questions.map((question) => ({
+        question_id: question.id,
+        option_ids: answers[question.id] ?? [],
+      }));
+      const data = await submitExam(attemptId, payload);
+      setResult(data);
+      fetchExamHistory()
+        .then((history) => {
+          setRemoteHistory(history);
+          setHistoryError(null);
+        })
+        .catch(() => setHistoryError("Не удалось загрузить историю экзаменов."));
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? t.loginRequired : t.error);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (authStatus === "loading") {
+    return <p className="text-sm text-muted-foreground">{t.loginChecking}</p>;
+  }
+
+  if (authStatus !== "authenticated") {
+    return (
+      <section className="rounded-xl border bg-card p-5">
+        <p className="text-sm text-muted-foreground">{t.loginRequired}</p>
+        <Link href="/login?next=%2Fexams" className={cn(buttonVariants({ size: "lg" }), "mt-4 px-4")}>
+          {t.login}
+        </Link>
+      </section>
+    );
   }
 
   return (
@@ -117,10 +152,13 @@ export function Exams() {
         </div>
       </section>
 
-      {status === "loading" ? <p className="mt-6 text-sm text-muted-foreground">{t.loading}</p> : null}
-      {status === "error" ? <p className="mt-6 text-sm text-destructive">{t.error}</p> : null}
+      {loadStatus === "loading" ? <p className="mt-6 text-sm text-muted-foreground">{t.loading}</p> : null}
+      {loadStatus === "error" && !error ? (
+        <p className="mt-6 text-sm text-destructive">{t.error}</p>
+      ) : null}
       {error ? <p role="alert" className="mt-4 text-sm text-destructive">{error}</p> : null}
-      {status === "ready" && !result ? (
+
+      {loadStatus === "ready" && !result ? (
         <section className="mt-6 space-y-4">
           <p className="text-sm text-muted-foreground">{t.choose}</p>
           {questions.map((question, index) => (
@@ -141,7 +179,9 @@ export function Exams() {
               </div>
             </fieldset>
           ))}
-          <Button onClick={() => void check()}>{t.submit}</Button>
+          <Button disabled={submitting} onClick={() => void check()}>
+            {submitting ? "Проверяем…" : t.submit}
+          </Button>
         </section>
       ) : null}
 
@@ -158,29 +198,23 @@ export function Exams() {
               </div>
             ))}
           </div>
-          <Button className="mt-4" variant="outline" onClick={() => setResult(null)}>{t.again}</Button>
+          {active ? (
+            <Button className="mt-4" variant="outline" onClick={() => void start(active)}>
+              {t.again}
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
+      {historyError ? <p className="mt-4 text-sm text-destructive">{historyError}</p> : null}
       {remoteHistory.length ? (
-        <section className="mt-6 rounded-xl border bg-card p-5">
-          <h2 className="text-sm font-semibold">История на сервере</h2>
-          <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-            {remoteHistory.map((item) => (
-              <li key={item.id}>
-                {item.module_id ? `Модуль ${item.module_id}` : "Итоговый экзамен"}: {item.correct}/{item.total} · {item.percent} %
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {history.length ? (
         <section className="mt-6 rounded-xl border bg-card p-5">
           <h2 className="text-sm font-semibold">{t.history}</h2>
           <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-            {history.map((item, index) => (
-              <li key={`${item.date}-${index}`}>{item.title}: {item.percent} % · {item.date}</li>
+            {remoteHistory.map((item) => (
+              <li key={item.id}>
+                {item.module_title ?? t.final}: {item.correct}/{item.total} · {item.percent} %
+              </li>
             ))}
           </ul>
         </section>

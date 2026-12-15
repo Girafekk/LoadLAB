@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -14,14 +16,45 @@ from app.models import Course, ExamAttempt, Lesson, Module, Quiz, QuizQuestion, 
 router = APIRouter(prefix="/exams", tags=["Экзамены"])
 
 
+class ExamStart(BaseModel):
+    module_id: int | None = None
+
+
 class ExamAnswer(BaseModel):
     question_id: int
     option_ids: list[int] = Field(default_factory=list)
 
 
 class ExamSubmit(BaseModel):
+    attempt_id: int
     answers: list[ExamAnswer]
-    module_id: int | None = None
+
+
+def _published_questions():
+    return (
+        select(QuizQuestion)
+        .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
+        .join(Lesson, Lesson.id == Quiz.lesson_id)
+        .join(Module, Module.id == Lesson.module_id)
+        .join(Course, Course.id == Module.course_id)
+        .where(
+            Course.is_published.is_(True),
+            Lesson.is_published.is_(True),
+            Quiz.is_published.is_(True),
+        )
+        .options(selectinload(QuizQuestion.options))
+    )
+
+
+def _question_payload(item: QuizQuestion) -> dict:
+    return {
+        "id": item.id,
+        "text": item.text,
+        "options": [
+            {"id": option.id, "text": option.text}
+            for option in sorted(item.options, key=lambda option: option.position)
+        ],
+    }
 
 
 @router.get("/modules", summary="Модули для контрольных")
@@ -46,42 +79,40 @@ def modules(db: Session = Depends(get_db)) -> list[dict]:
     ]
 
 
-@router.get("/questions", summary="Вопросы для экзамена")
-def questions(
-    module_id: int = Query(default=0, ge=0),
-    limit: int = Query(default=10, ge=1, le=30),
+@router.post("/start", summary="Начать экзамен и зафиксировать набор вопросов")
+def start(
+    data: ExamStart,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    query = (
-        select(QuizQuestion)
-        .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
-        .join(Lesson, Lesson.id == Quiz.lesson_id)
-        .join(Module, Module.id == Lesson.module_id)
-        .join(Course, Course.id == Module.course_id)
-        .where(
-            Course.is_published.is_(True),
-            Lesson.is_published.is_(True),
-            Quiz.is_published.is_(True),
-        )
-        .options(selectinload(QuizQuestion.options))
-    )
-    if module_id:
-        query = query.where(Lesson.module_id == module_id)
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    if data.module_id is not None:
+        module = db.get(Module, data.module_id)
+        if module is None:
+            raise HTTPException(status_code=404, detail="Модуль не найден")
+        query = _published_questions().where(Lesson.module_id == data.module_id)
+        limit = 10
+    else:
+        query = _published_questions()
+        limit = 20
     items = db.scalars(query.order_by(func.random()).limit(limit)).all()
+    if len(items) < limit:
+        raise HTTPException(status_code=422, detail="Недостаточно опубликованных вопросов")
+    attempt = ExamAttempt(
+        user_id=user.id,
+        module_id=data.module_id,
+        question_ids=[item.id for item in items],
+        status="in_progress",
+        total=len(items),
+        correct=0,
+        percent=0,
+    )
+    db.add(attempt)
+    db.commit()
+    db.refresh(attempt)
     return {
-        "total": total,
-        "questions": [
-            {
-                "id": item.id,
-                "text": item.text,
-                "options": [
-                    {"id": option.id, "text": option.text}
-                    for option in sorted(item.options, key=lambda option: option.position)
-                ],
-            }
-            for item in items
-        ],
+        "attempt_id": attempt.id,
+        "total": len(items),
+        "questions": [_question_payload(item) for item in items],
     }
 
 
@@ -91,35 +122,45 @@ def submit(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    if not data.answers:
-        raise HTTPException(status_code=422, detail="Нет ответов")
-    if data.module_id is not None and db.get(Module, data.module_id) is None:
-        raise HTTPException(status_code=422, detail="Модуль не найден")
-    ids = [answer.question_id for answer in data.answers]
-    items = db.scalars(
-        select(QuizQuestion)
-        .join(Quiz, Quiz.id == QuizQuestion.quiz_id)
-        .join(Lesson, Lesson.id == Quiz.lesson_id)
-        .join(Module, Module.id == Lesson.module_id)
-        .join(Course, Course.id == Module.course_id)
-        .where(
-            QuizQuestion.id.in_(ids),
-            Course.is_published.is_(True),
-            Lesson.is_published.is_(True),
-            Quiz.is_published.is_(True),
+    attempt = db.scalar(
+        select(ExamAttempt)
+        .where(ExamAttempt.id == data.attempt_id, ExamAttempt.user_id == user.id)
+        .with_for_update()
+    )
+    if attempt is None:
+        raise HTTPException(status_code=404, detail="Экзаменационная попытка не найдена")
+    if attempt.status != "in_progress":
+        raise HTTPException(status_code=409, detail="Попытка уже завершена")
+    attempt_ids = [int(value) for value in attempt.question_ids]
+    answer_ids = [answer.question_id for answer in data.answers]
+    if len(answer_ids) != len(set(answer_ids)):
+        raise HTTPException(status_code=422, detail="Ответы содержат повторяющиеся вопросы")
+    if set(answer_ids) != set(attempt_ids) or len(answer_ids) != len(attempt_ids):
+        raise HTTPException(
+            status_code=422, detail="Нужно ответить на все вопросы именно этой попытки"
         )
-        .options(selectinload(QuizQuestion.options))
-    ).all()
+    if any(not answer.option_ids for answer in data.answers):
+        raise HTTPException(status_code=422, detail="Нужно выбрать вариант для каждого вопроса")
+    if any(len(answer.option_ids) != len(set(answer.option_ids)) for answer in data.answers):
+        raise HTTPException(status_code=422, detail="В ответе повторяется вариант")
+
+    query = _published_questions().where(QuizQuestion.id.in_(attempt_ids))
+    if attempt.module_id is not None:
+        query = query.where(Lesson.module_id == attempt.module_id)
+    items = db.scalars(query).all()
     by_id = {item.id: item for item in items}
+    if set(by_id) != set(attempt_ids):
+        raise HTTPException(status_code=422, detail="Вопросы попытки изменились")
+
     details = []
     correct_count = 0
     for answer in data.answers:
-        item = by_id.get(answer.question_id)
-        if item is None:
-            continue
+        item = by_id[answer.question_id]
+        option_ids = {option.id for option in item.options}
+        if not set(answer.option_ids).issubset(option_ids):
+            raise HTTPException(status_code=422, detail="Вариант не относится к вопросу")
         correct = {option.id for option in item.options if option.is_correct}
-        chosen = set(answer.option_ids)
-        is_correct = chosen == correct
+        is_correct = set(answer.option_ids) == correct
         correct_count += int(is_correct)
         details.append(
             {
@@ -129,21 +170,18 @@ def submit(
                 "explanation": item.explanation,
             }
         )
-    percent = round(correct_count * 100 / len(details)) if details else 0
-    db.add(
-        ExamAttempt(
-            user_id=user.id,
-            module_id=data.module_id,
-            correct=correct_count,
-            total=len(details),
-            percent=percent,
-        )
-    )
+
+    attempt.correct = correct_count
+    attempt.total = len(details)
+    attempt.percent = round(correct_count * 100 / len(details)) if details else 0
+    attempt.status = "completed"
+    attempt.submitted_at = datetime.now(UTC)
     db.commit()
     return {
-        "total": len(details),
-        "correct": correct_count,
-        "percent": percent,
+        "attempt_id": attempt.id,
+        "total": attempt.total,
+        "correct": attempt.correct,
+        "percent": attempt.percent,
         "details": details,
     }
 
@@ -153,20 +191,22 @@ def history(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
-    attempts = db.scalars(
-        select(ExamAttempt)
-        .where(ExamAttempt.user_id == user.id)
+    rows = db.execute(
+        select(ExamAttempt, Module.title)
+        .outerjoin(Module, Module.id == ExamAttempt.module_id)
+        .where(ExamAttempt.user_id == user.id, ExamAttempt.status == "completed")
         .order_by(ExamAttempt.created_at.desc())
         .limit(20)
     ).all()
     return [
         {
-            "id": item.id,
-            "module_id": item.module_id,
-            "correct": item.correct,
-            "total": item.total,
-            "percent": item.percent,
-            "created_at": item.created_at,
+            "id": attempt.id,
+            "module_id": attempt.module_id,
+            "module_title": module_title,
+            "correct": attempt.correct,
+            "total": attempt.total,
+            "percent": attempt.percent,
+            "created_at": attempt.created_at,
         }
-        for item in attempts
+        for attempt, module_title in rows
     ]

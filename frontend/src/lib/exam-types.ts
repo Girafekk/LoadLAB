@@ -16,7 +16,14 @@ export type ExamQuestions = {
   questions: ExamQuestion[];
 };
 
+export type ExamStartResult = {
+  attempt_id: number;
+  total: number;
+  questions: ExamQuestion[];
+};
+
 export type ExamResult = {
+  attempt_id: number;
   total: number;
   correct: number;
   percent: number;
