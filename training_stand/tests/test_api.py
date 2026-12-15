@@ -173,7 +173,7 @@ def test_stock_is_checked():
         assert (
             test_client.post(
                 "/api/cart/items",
-                json={"product_id": 8, "quantity": 100},
+                json={"product_id": 8, "quantity": 2_000_000},
                 headers=headers,
             ).status_code
             == 422

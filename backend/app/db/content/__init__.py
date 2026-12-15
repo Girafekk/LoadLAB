@@ -3,6 +3,7 @@
 import random
 
 from app.db.content import week1, week2, week3, week4, week5, week6, week7, week8, week9
+from app.db.content.audit_fixes import apply_audit_fixes
 
 
 def shuffle_quiz_options(lessons: tuple[dict, ...]) -> None:
@@ -25,6 +26,8 @@ WEEKS = {
     8: week8.LESSONS,
     9: week9.LESSONS,
 }
+
+apply_audit_fixes(WEEKS)
 
 for week_lessons in WEEKS.values():
     shuffle_quiz_options(week_lessons)
