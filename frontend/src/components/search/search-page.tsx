@@ -23,6 +23,7 @@ export function SearchPage() {
     try {
       const data = await searchCourse(text, nextPage * 50, 50);
       setResults(data.results);
+      setTypeFilter("all");
       setTotal(data.total);
     } catch {
       setError("Не удалось выполнить поиск.");
@@ -54,11 +55,11 @@ export function SearchPage() {
       </form>
       {total !== null ? (
         <>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Найдено: {total} · страница {page + 1} из {pageCount}
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            Всего найдено: {total} · страница {page + 1} из {pageCount} · показано {shownResults.length} из {results.length}
           </p>
           <label className="mt-3 block text-sm" htmlFor="search-type">
-            Тип материала
+            Тип на этой странице
             <select
               id="search-type"
               value={typeFilter}

@@ -6,10 +6,11 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user
+from app.db.curriculum_data import COURSE
 from app.db.session import get_db
 from app.models import Course, ExamAttempt, Lesson, Module, Quiz, QuizQuestion, User
 
@@ -92,7 +93,15 @@ def start(
         query = _published_questions().where(Lesson.module_id == data.module_id)
         limit = 10
     else:
-        query = _published_questions()
+        # Дополнительная неделя доступна в отдельной контрольной.
+        # Уже выданные экзамены проверяются по прежнему набору ID.
+        query = _published_questions().where(
+            or_(
+                Course.slug != COURSE.slug,
+                Lesson.content_key.is_(None),
+                ~Lesson.content_key.startswith("w9-l"),
+            )
+        )
         limit = 20
     items = db.scalars(query.order_by(func.random()).limit(limit)).all()
     if len(items) < limit:

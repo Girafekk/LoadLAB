@@ -1,6 +1,7 @@
 """Пробное собеседование."""
 
 from app.models import InterviewQuestion
+from app.services.mock_interview_service import _fallback_feedback
 from tests.api.helpers import register
 
 
@@ -16,6 +17,23 @@ def _questions(db_session, count: int = 5) -> None:
             )
         )
     db_session.flush()
+
+
+def test_fallback_rejects_filler_but_rewards_substance():
+    bad_score, _ = _fallback_feedback(
+        "Пример и границы не имеют значения",
+        criteria="- Назвать механизм и пример",
+        reference="Offset — позиция записи внутри партиции.",
+    )
+    assert bad_score <= 1
+    good_score, _ = _fallback_feedback(
+        "Offset — это позиция записи внутри партиции Kafka; у consumer group есть "
+        "отдельная сохранённая позиция чтения. Например, после обработки записи 100 группа "
+        "фиксирует 101. Граница: offset не показывает время обработки.",
+        criteria="- Offset внутри партиции\n- Позиция группы отдельно\n- Пример 100 → 101",
+        reference="Offset записи находится внутри партиции; committed offset принадлежит группе.",
+    )
+    assert good_score >= 4
 
 
 def test_mock_interview_requires_auth(api_client):

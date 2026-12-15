@@ -174,3 +174,29 @@ def test_exam_content_is_not_available_when_course_is_draft(api_client, db_sessi
     register(api_client, email="draft@example.com")
     response = api_client.post("/api/v1/exams/start", json={"module_id": None})
     assert response.status_code == 422
+
+
+def test_final_exam_uses_core_but_optional_module_is_available(api_client, db_session):
+    from app.db.content_loader import seed_content
+
+    seed_curriculum(db_session)
+    seed_content(db_session)
+    db_session.commit()
+    register(api_client, email="core-exam@example.com")
+    extra = db_session.scalar(select(Lesson.module_id).where(Lesson.content_key == "w9-l1"))
+    optional_ids = set(
+        db_session.scalars(
+            select(QuizQuestion.id).join(Quiz).join(Lesson).where(Lesson.module_id == extra)
+        )
+    )
+    assert len(optional_ids) == 110
+    module = _start(api_client, extra)
+    assert {q["id"] for q in module["questions"]} <= optional_ids
+    core = _start(api_client, None)
+    assert not {q["id"] for q in core["questions"]} & optional_ids
+    # При наличии только углублённого материала нельзя добрать им общий экзамен.
+    for lesson in db_session.scalars(select(Lesson).where(Lesson.module_id != extra)):
+        lesson.is_published = False
+    db_session.commit()
+    assert api_client.post("/api/v1/exams/start", json={"module_id": None}).status_code == 422
+    assert _start(api_client, extra)["total"] == 10

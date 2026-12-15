@@ -433,7 +433,7 @@ function LessonViewContent({ lessonId }: { lessonId: number | null }) {
         <p className="mt-3 text-base leading-relaxed text-muted-foreground">{lesson.summary}</p>
       ) : null}
 
-      <nav aria-label="Разделы урока" className="sticky top-16 z-20 mt-6 flex flex-wrap gap-2 rounded-lg border bg-background/95 p-2 text-sm backdrop-blur">
+      <nav aria-label="Разделы урока" className="sticky top-16 z-20 mt-6 flex flex-wrap gap-2 rounded-lg border bg-background/95 p-2 text-sm backdrop-blur max-[380px]:justify-between max-[380px]:gap-0 max-[380px]:px-1 max-[380px]:text-xs max-[380px]:[&_a]:px-1">
         <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-reading">Теория</a>
         <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-practice">Практика</a>
         <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-quiz">Квиз</a>

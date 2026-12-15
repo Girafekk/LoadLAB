@@ -110,22 +110,36 @@ def start(db: Session, user: User, count: int = 5) -> MockSession:
 def _fallback_feedback(
     answer: str, criteria: str | None = None, reference: str | None = None
 ) -> tuple[int, str]:
-    """Локальная оценка по критериям и эталону, а не только по длине."""
+    """Осторожная локальная оценка: объём и ключевые слова без поощрения воды."""
     lowered = answer.casefold()
-    score = 2
-    if len(answer.split()) < 5:
-        return 0, "Слишком короткий ответ. Назовите главное и приведите пример."
-    if "пример" in lowered:
+    words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]{2,}", answer)
+    meaningful = [word.casefold() for word in words if len(word) >= 4]
+    if len(words) < 8 or len(meaningful) < 5:
+        return (
+            0,
+            "Ответ слишком короткий и не раскрывает тему. Назовите механизм, пример и ограничение.",
+        )
+    for phrase in ("не имеют значения", "не имеет значения", "не знаю", "ничего"):
+        if phrase in lowered:
+            return 1, "Ответ не показывает понимания. Сформулируйте механизм и проверяемый пример."
+    score = 1
+    if len(meaningful) >= 12:
         score += 1
-    if "границ" in lowered or "ограничен" in lowered:
+    if re.search(r"\d", answer):
         score += 1
     source = f"{criteria or ''} {reference or ''}"
     if source:
-        keywords = [word.casefold() for word in re.findall(r"[A-Za-zА-Яа-яЁё]{5,}", source)]
-        hits = sum(1 for word in set(keywords) if word in lowered)
+        keywords = {
+            word.casefold()
+            for word in re.findall(r"[A-Za-zА-Яа-яЁё]{5,}", source)
+            if word.casefold() not in {"который", "которая", "которые", "чтобы", "можно"}
+        }
+        hits = sum(1 for word in keywords if word in lowered)
         if hits >= 2:
             score += 1
-    return min(score, 5), ("Разбор локальный: проверьте, что названы главное, пример и граница.")
+        if hits >= 5:
+            score += 1
+    return min(score, 5), "Разбор локальный: проверьте, что названы механизм, пример и граница."
 
 
 def evaluate(

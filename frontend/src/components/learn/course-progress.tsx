@@ -184,6 +184,11 @@ export function CourseProgress() {
                     {completed}/{module.lessons.length} · {t.duration(module.lessons.reduce((total, lesson) => total + lesson.estimated_minutes, 0))}
                   </span>
                 </summary>
+                {module.summary ? (
+                  <p className="border-t px-4 py-2 text-sm leading-relaxed text-muted-foreground">
+                    {module.summary}
+                  </p>
+                ) : null}
                 <ul className="space-y-2 border-t p-3">
                   {module.lessons.map((lesson) => (
                     <li key={lesson.id}>
