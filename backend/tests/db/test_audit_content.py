@@ -74,6 +74,16 @@ def test_final_project_and_kafka_theory_are_consistent():
     assert "контрольная покупка" in WEEKS[8][2]["practice"]
     assert "может читать несколько партиций" in WEEKS[9][10]["theory"]
     assert "возможен OOMKilled" in WEEKS[9][10]["theory"]
+    rows = WEEKS[8][1]["visual"][1]["rows"]
+    labels = " ".join(str(cell) for row in rows for cell in row)
+    assert "Load" in labels and "контрольная покупка" in labels
+    assert "полный путь заказа" not in labels
+
+
+def test_uniqueness_pilot_question_is_scenario_based():
+    question = WEEKS[9][6]["questions"][5]
+    assert "генератора" in question["text"]
+    assert "не пересекаются" in question["explanation"]
 
 
 def test_kafka_partition_answer_explains_consumer_group():

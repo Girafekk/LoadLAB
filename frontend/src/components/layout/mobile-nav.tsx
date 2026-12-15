@@ -41,7 +41,7 @@ export function MobileNav() {
   }, [open]);
 
   return (
-    <div ref={containerRef} className="min-[1400px]:hidden">
+    <div ref={containerRef} className="min-[1024px]:hidden">
       <Button
         ref={buttonRef}
         variant="ghost"
@@ -58,7 +58,7 @@ export function MobileNav() {
         <nav
           id="mobile-nav"
           aria-label="Основная навигация"
-          className="absolute inset-x-0 top-full border-b bg-background shadow-lg"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-b bg-background shadow-lg"
         >
           <ul className="mx-auto flex max-w-6xl flex-col px-4 py-2">
             {siteConfig.nav.map((item) => (

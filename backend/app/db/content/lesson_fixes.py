@@ -88,7 +88,7 @@ LESSON_FIXES = {
                     "Стоп-правило (пример): остановить шаг при ошибках > 5 % или p95 > 5 с.",
                     "Окно наблюдения: первые 30 с после ramp-up исключаются из установившегося замера; это фиксируется в плане.",
                     "Данные и стенд: три аккаунта, 12 товаров, SQLite в одном контейнере; результаты в results/.",
-                    "Артефакты: shop.jmx, read.jmx, users.csv, load.jtl, stress.jtl, purchase-check.txt, HTML-отчёты и итоговый отчёт.",
+                    "Артефакты: read.jmx, read_stress.jmx, purchase.jmx, users.csv, results/load.jtl, results/stress.jtl, purchase-check.txt, HTML-отчёты и итоговый отчёт.",
                 ]
             },
         ),

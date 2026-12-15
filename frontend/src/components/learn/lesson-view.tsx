@@ -69,6 +69,8 @@ function Definitions({ text }: { text: string }) {
 
 function BlockView({ block }: { block: LessonBlock }) {
   const { type, content } = block;
+  const [wrapCode, setWrapCode] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   switch (type) {
     case "heading":
@@ -103,17 +105,45 @@ function BlockView({ block }: { block: LessonBlock }) {
         </ul>
       );
     }
-    case "code":
+    case "code": {
+      const code = textOf(content.code);
       return (
         <figure>
-          <figcaption className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t.lessonCode(textOf(content.language))}
+          <figcaption className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <span>{t.lessonCode(textOf(content.language))}</span>
+            <span className="flex gap-2">
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs normal-case"
+                onClick={() => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    void navigator.clipboard.writeText(code).then(() => {
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 1500);
+                    });
+                  }
+                }}
+              >
+                {copied ? "Скопировано" : "Копировать"}
+              </button>
+              <button
+                type="button"
+                className="rounded border px-2 py-1 text-xs normal-case"
+                onClick={() => setWrapCode((value) => !value)}
+              >
+                {wrapCode ? "Без переноса" : "Перенос строк"}
+              </button>
+            </span>
           </figcaption>
-          <pre className="overflow-x-auto rounded-lg border bg-muted p-4 text-sm leading-relaxed">
-            <code className="font-mono">{textOf(content.code)}</code>
+          {!wrapCode ? (
+            <p className="mb-1 text-xs text-muted-foreground">Прокрутите код вправо →</p>
+          ) : null}
+          <pre className={cn("rounded-lg border bg-muted p-4 text-sm leading-relaxed", wrapCode ? "whitespace-pre-wrap break-words" : "overflow-x-auto")}>
+            <code className="font-mono">{code}</code>
           </pre>
         </figure>
       );
+    }
     case "table": {
       const headers = listOf(content.headers);
       const rows = Array.isArray(content.rows)
@@ -124,8 +154,9 @@ function BlockView({ block }: { block: LessonBlock }) {
           <figcaption className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
             {t.lessonTable}
           </figcaption>
+          <p className="mb-1 text-xs text-muted-foreground sm:hidden">Прокрутите таблицу вправо →</p>
           <div className="overflow-x-auto rounded-lg border" tabIndex={0}>
-            <table className="w-full border-collapse text-left text-sm">
+            <table className="w-max min-w-full border-collapse text-left text-sm">
               <thead className="bg-muted">
                 <tr>
                   {headers.map((header) => (
@@ -383,6 +414,11 @@ function LessonViewContent({ lessonId }: { lessonId: number | null }) {
       });
   }
 
+  const visibleBlocks = lesson.blocks.filter(
+    (block, index) =>
+      !(index === 0 && block.type === "heading" && textOf(block.content.text).trim() === lesson.title.trim()),
+  );
+
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6 sm:py-16">
       <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -396,6 +432,13 @@ function LessonViewContent({ lessonId }: { lessonId: number | null }) {
       {lesson.summary ? (
         <p className="mt-3 text-base leading-relaxed text-muted-foreground">{lesson.summary}</p>
       ) : null}
+
+      <nav aria-label="Разделы урока" className="sticky top-16 z-20 mt-6 flex flex-wrap gap-2 rounded-lg border bg-background/95 p-2 text-sm backdrop-blur">
+        <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-reading">Теория</a>
+        <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-practice">Практика</a>
+        <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-quiz">Квиз</a>
+        <a className="rounded-md px-2 py-1 hover:bg-muted" href="#lesson-tools">Конспект</a>
+      </nav>
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{t.duration(lesson.estimated_minutes)}</Badge>
@@ -413,15 +456,25 @@ function LessonViewContent({ lessonId }: { lessonId: number | null }) {
         <p className="mt-8 text-sm text-muted-foreground">{t.lessonEmpty}</p>
       ) : (
         <div className="mt-8 space-y-6">
-          {lesson.blocks.map((block) => (
-            <BlockView key={block.position} block={block} />
+          {visibleBlocks.map((block) => (
+            <div
+              key={block.position}
+              id={block.position === 12 ? "lesson-practice" : block.position === 5 ? "lesson-reading" : undefined}
+              className="scroll-mt-28"
+            >
+              <BlockView block={block} />
+            </div>
           ))}
         </div>
       )}
 
       {/* Ключ по ученику: при смене пользователя квиз и материалы начинаются заново. */}
-      <LessonQuiz key={`quiz-${lessonId}-${user?.id ?? "guest"}`} lessonId={lessonId} />
-      <LessonTools key={`tools-${lessonId}-${user?.id ?? "guest"}`} lessonId={lessonId} />
+      <div id="lesson-quiz" className="scroll-mt-28">
+        <LessonQuiz key={`quiz-${lessonId}-${user?.id ?? "guest"}`} lessonId={lessonId} />
+      </div>
+      <div id="lesson-tools" className="scroll-mt-28">
+        <LessonTools key={`tools-${lessonId}-${user?.id ?? "guest"}`} lessonId={lessonId} />
+      </div>
       <AiTeacherPanel key={`ai-${lessonId}-${user?.id ?? "guest"}`} lessonId={lessonId} />
 
       <div className="mt-10 flex flex-wrap items-center gap-3">

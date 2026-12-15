@@ -31,22 +31,28 @@ export default function LearnPage() {
       <CourseProgress />
 
       <h2 className="mt-12 text-xl font-semibold">Полная программа</h2>
-      <ol className="mt-6 space-y-4">
-        {curriculumWeeks.map((week) => (
-          <li key={week.number} className="rounded-xl border bg-card p-5 sm:p-6">
-            <Badge variant="secondary" className="font-mono">
-              {learnContent.week(week.number)}
-            </Badge>
-            <h3 className="mt-3 text-lg font-semibold">{week.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{week.summary}</p>
-            <ul className="mt-4 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
-              {week.topics.map((topic) => (
-                <li key={topic} className="flex gap-2">
-                  <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-                  {topic}
-                </li>
-              ))}
-            </ul>
+      <ol className="mt-6 space-y-3">
+        {curriculumWeeks.map((week, index) => (
+          <li key={week.number} className="rounded-xl border bg-card px-5 py-4 sm:px-6">
+            <details open={index === 0}>
+              <summary className="cursor-pointer list-none">
+                <span className="flex flex-wrap items-center gap-3">
+                  <Badge variant="secondary" className="font-mono">
+                    {learnContent.week(week.number)}
+                  </Badge>
+                  <span className="text-lg font-semibold">{week.title}</span>
+                </span>
+                <span className="mt-2 block text-sm leading-relaxed text-muted-foreground">{week.summary}</span>
+              </summary>
+              <ul className="mt-4 grid gap-x-8 gap-y-1.5 text-sm sm:grid-cols-2">
+                {week.topics.map((topic) => (
+                  <li key={topic} className="flex gap-2">
+                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+                    {topic}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </li>
         ))}
       </ol>
