@@ -110,36 +110,45 @@ def start(db: Session, user: User, count: int = 5) -> MockSession:
 def _fallback_feedback(
     answer: str, criteria: str | None = None, reference: str | None = None
 ) -> tuple[int, str]:
-    """Осторожная локальная оценка: объём и ключевые слова без поощрения воды."""
+    """Осторожная локальная самопроверка по критериям, а не имитация экзаменатора."""
     lowered = answer.casefold()
     words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]{2,}", answer)
     meaningful = [word.casefold() for word in words if len(word) >= 4]
-    if len(words) < 8 or len(meaningful) < 5:
-        return (
-            0,
-            "Ответ слишком короткий и не раскрывает тему. Назовите механизм, пример и ограничение.",
-        )
-    for phrase in ("не имеют значения", "не имеет значения", "не знаю", "ничего"):
-        if phrase in lowered:
-            return 1, "Ответ не показывает понимания. Сформулируйте механизм и проверяемый пример."
+    if len(words) < 6 or len(meaningful) < 3:
+        return (0, "Ответ слишком короткий. Назовите механизм, пример и ограничение.")
+    if "не имеют значения" in lowered or "не имеет значения" in lowered or "не знаю" in lowered:
+        return 0, "Ответ не показывает понимания. Сформулируйте механизм и проверяемый пример."
+    if ("100%" in answer or "100 %" in answer) and ("ошиб" in lowered or "допустим" in lowered):
+        return 1, "Утверждение противоречит разумной норме ошибок. Уточните допустимую долю и окно."
+    if "любые результаты допустимы" in lowered:
+        return 1, "Ответ принимает любые результаты, поэтому не проверяет качество системы."
     score = 1
-    if len(meaningful) >= 12:
-        score += 1
-    if re.search(r"\d", answer):
-        score += 1
     source = f"{criteria or ''} {reference or ''}"
-    if source:
-        keywords = {
-            word.casefold()
-            for word in re.findall(r"[A-Za-zА-Яа-яЁё]{5,}", source)
-            if word.casefold() not in {"который", "которая", "которые", "чтобы", "можно"}
-        }
-        hits = sum(1 for word in keywords if word in lowered)
-        if hits >= 2:
-            score += 1
-        if hits >= 5:
-            score += 1
-    return min(score, 5), "Разбор локальный: проверьте, что названы механизм, пример и граница."
+    keywords = {
+        word.casefold()
+        for word in re.findall(r"[A-Za-zА-Яа-яЁё]{5,}", source)
+        if word.casefold()
+        not in {"который", "которая", "которые", "чтобы", "можно", "нужно", "после", "случай"}
+    }
+    hits = sum(1 for word in keywords if word in lowered)
+    if hits == 0:
+        return (
+            1,
+            "Ответ не содержит существенных признаков темы. Сверьтесь с критериями и эталоном.",
+        )
+    if hits >= 2:
+        score = 2
+    if hits >= 4:
+        score = 3
+    if hits >= 6 and len(meaningful) >= 12:
+        score = 4
+    if hits >= 2 and re.search(r"\d", answer) and len(meaningful) >= 8:
+        score = min(score + 1, 4)
+    return (
+        score,
+        "Локальная самопроверка: сверьте механизм, пример и границы с эталоном; "
+        "это не оценка экзаменатора.",
+    )
 
 
 def evaluate(

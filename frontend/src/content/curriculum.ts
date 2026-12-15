@@ -15,7 +15,7 @@ export const course = {
   description:
     "Основная программа LoadLab: от первых понятий об IT до собственного проекта по нагрузочному тестированию и подготовки к собеседованию на Junior-позицию.",
   durationWeeks: 9,
-  hoursPerWeek: "12–15",
+  hoursPerWeek: "8–17",
   level: "С нуля",
   tools: ["HTTP", "Linux", "SQL", "Python", "Apache JMeter", "k6"],
 } as const;

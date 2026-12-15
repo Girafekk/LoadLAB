@@ -18,6 +18,13 @@ type AvailableLesson = LessonBrief & {
 
 type Status = "loading" | "ready" | "error";
 
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} мин`;
+  return rest === 0 ? `${hours} ч` : `${hours} ч ${rest} мин`;
+}
+
 /**
  * Прогресс ученика и список опубликованных уроков.
  * Гость видит программу и приглашение войти, вошедший — свои отметки.
@@ -171,17 +178,20 @@ export function CourseProgress() {
       ) : (
         <div className="mt-4 space-y-2">
           {course.modules.map((module, moduleIndex) => {
-            const open =
-              (progress?.next_lesson_id
-                ? module.lessons.some((lesson) => lesson.id === progress.next_lesson_id)
-                : moduleIndex === 0) || moduleIndex === 0;
+            const open = progress?.next_lesson_id
+              ? module.lessons.some((lesson) => lesson.id === progress.next_lesson_id)
+              : moduleIndex === 0;
             const completed = module.lessons.filter((lesson) => lesson.is_completed).length;
             return (
-              <details key={module.id} open={open} className="rounded-lg border bg-background">
-                <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
-                  <span>{t.week(module.position)} · {module.title}</span>
+              <details key={module.id} open={open} className="group rounded-lg border bg-background">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
+                  <span>
+                    <span className="mr-1 inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
+                    {t.week(module.position)} · {module.title}
+                    {module.position === 9 ? <span className="ml-2 text-xs font-normal text-muted-foreground">дополнительно</span> : null}
+                  </span>
                   <span className="text-xs font-normal text-muted-foreground">
-                    {completed}/{module.lessons.length} · {t.duration(module.lessons.reduce((total, lesson) => total + lesson.estimated_minutes, 0))}
+                    {completed}/{module.lessons.length} · {formatDuration(module.lessons.reduce((total, lesson) => total + lesson.estimated_minutes, 0))}
                   </span>
                 </summary>
                 {module.summary ? (
@@ -198,7 +208,7 @@ export function CourseProgress() {
                       >
                         <span className="min-w-0 text-sm font-medium">{lesson.title}</span>
                         <span className="flex items-center gap-2">
-                          <Badge variant="secondary">{t.duration(lesson.estimated_minutes)}</Badge>
+                          <Badge variant="secondary">{formatDuration(lesson.estimated_minutes)}</Badge>
                           {progress ? (
                             <Badge variant={lesson.is_completed ? "default" : "outline"}>
                               {lesson.is_completed ? t.completed : t.incomplete}
