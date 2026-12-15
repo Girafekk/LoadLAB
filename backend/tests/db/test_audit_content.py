@@ -38,12 +38,42 @@ def test_lesson_fixes_replace_contradictory_practice():
     assert "найдите в Network запрос /api/login" not in lesson_13["practice"]
     lesson_55 = WEEKS[8][0]
     assert "сведите их" not in lesson_55["practice"]
-    assert "Pacing" in lesson_55["practice"] or "HTTP" in lesson_55["practice"]
+    assert "три шага чтения" in lesson_55["practice"]
+    assert "контрольная покупка" in lesson_55["practice"]
     lesson_29 = WEEKS[4][5]
     assert "products[0]" in lesson_29["practice"]
     assert "проверки длины" in lesson_29["practice"]
     lesson_67 = WEEKS[9][4]
     assert "vars.put('token', token)" in lesson_67["example"][1]["code"]
+
+
+def test_module9_explanations_are_specific_not_templated():
+    module9 = WEEKS[9]
+    assert all(
+        len(question["explanation"]) >= 60 for lesson in module9 for question in lesson["questions"]
+    )
+    assert all(
+        "В JVM важны тип GC" not in question["explanation"]
+        for lesson in module9
+        for question in lesson["questions"]
+    )
+    assert "props" in module9[4]["questions"][3]["explanation"]
+    assert "Grafana" in module9[5]["questions"][1]["explanation"]
+    assert "mock" in module9[8]["questions"][8]["explanation"].lower()
+    assert "60–90" in module9[9]["questions"][6]["explanation"]
+
+
+def test_l29_example_handles_bad_json_and_empty_item():
+    code = WEEKS[4][5]["example"][1]["code"]
+    assert "except ValueError" in code
+    assert "isinstance(products, list)" in code
+
+
+def test_final_project_and_kafka_theory_are_consistent():
+    assert "три шага чтения" in WEEKS[8][0]["practice"]
+    assert "контрольная покупка" in WEEKS[8][2]["practice"]
+    assert "может читать несколько партиций" in WEEKS[9][10]["theory"]
+    assert "возможен OOMKilled" in WEEKS[9][10]["theory"]
 
 
 def test_kafka_partition_answer_explains_consumer_group():

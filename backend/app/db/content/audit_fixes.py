@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from app.db.content.lesson_fixes import LESSON_FIXES
+from app.db.content.module9_fixes import MODULE9_EXPLANATIONS
 
 FIXES = {
     ("w1-l1", 3): {
@@ -283,27 +284,11 @@ def apply_audit_fixes(weeks: dict) -> None:
         question["explanation"] = fix["explanation"]
         question["options"] = fix["options"]
 
-    module9_notes = {
-        0: "В JVM важны тип GC, длительность stop-the-world и рост heap после прогрева; смотрите GC-лог вместе с p95.",
-        1: "Проверьте heap dump до и после GC, путь удержания объектов и повторный Soak.",
-        2: "Проверяйте partitions, назначение consumer group, consumer lag и время обработки сообщения.",
-        3: "Смотрите requests/limits, события Pod и ресурсы генератора нагрузки.",
-        4: "В JSR223 проверяйте пустое или повреждённое тело, очищайте старый token и обрабатывайте ошибку.",
-        5: "Смотрите rate по counter за окно, labels и единицы; p95 считайте по bucket.",
-        6: "Уточняйте уникальность данных, объём, восстановление и распределение по агентам.",
-        7: "Отвечайте по схеме суть → пример → ограничения и подтверждайте фактами.",
-        8: "Различайте заглушку и отчёт; проверяйте распределение задержек, а не только среднее.",
-        9: "Опирайтесь на собственный учебный проект и честно называйте границы.",
-        10: "Разделяйте SQL-план, события K8s, метрики JMeter и назначение партиций Kafka.",
-    }
-    for lesson_index, lesson in enumerate(weeks[9]):
-        note = module9_notes.get(lesson_index)
-        if not note:
+    for (key, position), explanation in MODULE9_EXPLANATIONS.items():
+        match = re.fullmatch(r"w(\d+)-l(\d+)", key)
+        if match is None:
             continue
-        for question in lesson["questions"]:
-            correct_texts = [text for text, is_correct in question["options"] if is_correct]
-            explanation = question["explanation"].strip()
-            if len(explanation) < 60 or explanation.rstrip(".") in [
-                item.rstrip(".") for item in correct_texts
-            ]:
-                question["explanation"] = f"{explanation} {note}".strip()
+        week = int(match.group(1))
+        lesson_index = int(match.group(2)) - 1
+        question = weeks[week][lesson_index]["questions"][position - 1]
+        question["explanation"] = explanation
