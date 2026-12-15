@@ -637,8 +637,8 @@
     "level": "extra",
     "status": "approved",
     "lesson_id": 40,
-    "reference_answer": "Коротко: Pacing — целевой интервал между стартами итераций одного VU, а не только пауза. Think time — пауза между действиями.\nПример: цикл 15 с, работа 9 с и паузы 2 с; для pacing остаётся 4 с.\nГраница: проверять метки стартов итераций одного VU; общий samples/min не подтверждает pacing.",
-    "answer_criteria": "- Pacing и think time различаются\n- Пример с 15 с\n- Проверка по меткам VU",
+    "reference_answer": "Коротко: число потоков оценивают как целевую интенсивность × время цикла, а затем проверяют фактические старты.\nПример: 2 итерации/с × 15 с = 30 VU в среднем; при 15 с цикла и 9 с работы остаётся 6 с пауз. Pacing — интервал между стартами итераций одного VU, think time — пауза между действиями.\nГраница: число 15 с — пример, а не обязательный критерий.",
+    "answer_criteria": "- Расчёт потоков\n- Пример 2 × 15 = 30 VU\n- Проверка фактических стартов\n- Pacing и think time",
     "contributions": [
       {
         "source_id": 2,
@@ -673,8 +673,8 @@
     "level": "extra",
     "status": "approved",
     "lesson_id": 40,
-    "reference_answer": "Коротко: В JMeter pacing задают таймером/Constant Throughput Timer или Flow Control Action, но цель — интервал между стартами итераций одного VU. Think time — пауза между действиями.\nПример: цикл 15 с, работа 9 с и паузы 2 с; остаётся 4 с pacing.\nГраница: общий samples/min не подтверждает pacing; смотреть метки стартов одного VU.",
-    "answer_criteria": "- Pacing между стартами итераций VU\n- Think time отдельно\n- Проверка меток стартов",
+    "reference_answer": "Коротко: Constant Throughput Timer регулирует темп проб в минуту, но для интервала между стартами одного VU нужна явная пауза.\nПример: пауза = max(0, целевой цикл − прошедшее время), затем проверка меток стартов.\nГраница: общий samples/min не подтверждает pacing каждого VU.",
+    "answer_criteria": "- Constant Throughput Timer\n- Формула max(0, цикл − прошедшее время)\n- Проверка меток",
     "contributions": [
       {
         "source_id": 2,
@@ -1375,8 +1375,8 @@
     "level": "extra",
     "status": "approved",
     "lesson_id": 50,
-    "reference_answer": "Коротко: Requests учитываются планировщиком при размещении Pod. CPU request влияет на относительный вес при конкуренции, memory request — на размещение; это не выделенное ядро и не гарантия отсутствия дефицита.\nПример: Pod с requests.cpu 500m не поместится на узел, где по requests свободно только 300m.\nГраница: limits ограничивают максимум, но не дают гарантий min.",
-    "answer_criteria": "- Requests при размещении\n- CPU weight и memory placement\n- Не обещать выделенное ядро",
+    "reference_answer": "Коротко: requests учитываются планировщиком при размещении и весе CPU; limits ограничивают максимум. Monitoring: сравнить фактическое CPU/memory с requests/limits, смотреть throttling и OOMKilled, а также события Pod.\nПример: Pod с requests.cpu 500m не поместится на узел с 300m свободных по requests.\nГраница: requests не гарантируют отсутствие дефицита.",
+    "answer_criteria": "- Requests и limits\n- Наблюдение CPU/memory против лимитов\n- Throttling и OOMKilled\n- Пример 500m/300m",
     "contributions": [
       {
         "source_id": 2,
@@ -2899,14 +2899,14 @@
   },
   {
     "id": 162,
-    "text": "Какие условия должны быть выполнены для этого?",
+    "text": "Как двум приложениям независимо прочитать одну партицию Kafka и что изменится, если им назначить одну группу?",
     "topic": "Опыт и процесс",
     "difficulty": "junior",
     "level": "base",
     "status": "approved",
     "lesson_id": 72,
-    "reference_answer": "Коротко: В обычной consumer group одна partition в момент времени закреплена за одним consumer; один consumer может читать несколько partitions.\nПример: 5 partitions и 2 consumer — возможно 3+2. Для независимого чтения одной partition используют разные группы.\nГраница: лишние consumer’ы группы будут idle, а не ускорят чтение.",
-    "answer_criteria": "- Партиция одному consumer в группе\n- Consumer может читать несколько партиций\n- Разные группы для независимого чтения",
+    "reference_answer": "Коротко: два приложения читают одну partition независимо, если они в разных consumer group. В одной группе partition в момент времени назначена одному consumer; второй ждёт или получает другие partitions.\nПример: 5 partitions и 2 consumer одной группы — 3+2; для независимого чтения одной partition — разные group.id.\nГраница: лишние consumer’ы группы будут idle.",
+    "answer_criteria": "- Разные группы для независимого чтения\n- Одна partition — один consumer в группе\n- Пример 5 partitions / 2 consumers",
     "contributions": [
       {
         "source_id": 3,
@@ -5857,8 +5857,8 @@
     "level": "base",
     "status": "approved",
     "lesson_id": 8,
-    "reference_answer": "Коротко: Offset — позиция записи внутри partition; у каждой группы свои зафиксированные позиции.\nПример: успешно обработанная запись 100, затем фиксируют позицию 101 для продолжения.\nГраница: offset свой для каждой partition и каждой consumer group.",
-    "answer_criteria": "- Offset внутри partition\n- Позиция продолжения 101\n- Свои offset у групп",
+    "reference_answer": "Коротко: offset записи задаётся внутри partition; у каждой consumer group своя сохранённая позиция чтения.\nПример: после обработки записи 100 группа фиксирует позицию 101.\nГраница: offset записи не принадлежит каждой группе; группы имеют свои committed positions.",
+    "answer_criteria": "- Offset записи внутри partition\n- Своя позиция чтения у группы\n- Не путать запись и позицию",
     "contributions": [
       {
         "source_id": 10,
@@ -6337,14 +6337,14 @@
   },
   {
     "id": 353,
-    "text": "Как настроить Thread Group, чтобы транзакция из трёх HTTP-запросов выдавала ровно 10 RPS?",
+    "text": "Как настроить Thread Group, чтобы в среднем получать 10 завершённых транзакций/с при трёх HTTP-пробах без повторов?",
     "topic": "JMeter",
     "difficulty": "junior",
     "level": "extra",
     "status": "approved",
     "lesson_id": 40,
-    "reference_answer": "Коротко: Цель — 10 завершённых транзакций/с в среднем. При трёх HTTP-шагах без повторов нужно 30 HTTP-проб/с, то есть 1800 samples/min в общем режиме Constant Throughput Timer.\nПример: Transaction Controller + CTT 1800/мин; потоков должно хватать, это проверяется экспериментом.\nГраница: разделять родительские результаты транзакции и дочерние HTTP-пробы.",
-    "answer_criteria": "- 10 транзакций/с в среднем\n- 30 HTTP-проб/с и 1800/мин\n- Проверять потоки и parent/child",
+    "reference_answer": "Коротко: это 10 завершённых транзакций/с в среднем, то есть 30 HTTP-проб/с (1800 проб/мин) в общем режиме Constant Throughput Timer.\nПример: Transaction Controller + CTT 1800/мин; потоков должно хватать, это проверяется экспериментом.\nГраница: ровный RPS не гарантируется; разделять родительские результаты и дочерние пробы.",
+    "answer_criteria": "- 10 транзакций/с в среднем\n- 30 проб/с / 1800 в минуту\n- Проверка потоков и parent/child",
     "contributions": [
       {
         "source_id": 10,
