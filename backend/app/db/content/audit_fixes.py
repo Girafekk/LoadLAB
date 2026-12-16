@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from app.db.content.lesson1_fixes import LESSON1_QUIZ
 from app.db.content.lesson_fixes import LESSON_FIXES
 from app.db.content.pilot_quiz_fixes import PILOT_QUIZ_FIXES
 
@@ -46,6 +47,12 @@ def apply_audit_fixes(weeks: dict) -> None:
         week = int(match.group(1))
         lesson_index = int(match.group(2)) - 1
         question = weeks[week][lesson_index]["questions"][position - 1]
+        question["text"] = fix["text"]
+        question["explanation"] = fix["explanation"]
+        question["options"] = fix["options"]
+    for position, fix in LESSON1_QUIZ.items():
+        question = weeks[1][0]["questions"][position - 1]
+        question["kind"] = fix["kind"]
         question["text"] = fix["text"]
         question["explanation"] = fix["explanation"]
         question["options"] = fix["options"]
