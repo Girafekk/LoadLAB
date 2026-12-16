@@ -292,7 +292,7 @@ export function MockInterview() {
   }
 
   if (report) {
-    const max = report.total * 5;
+    const max = report.total * 4;
     return (
       <div className="space-y-4">
         <section className="rounded-xl border bg-card p-6">
@@ -339,7 +339,7 @@ export function MockInterview() {
         {feedback ? (
           <div className="mt-4 rounded-lg bg-surface p-3 text-sm" role="status">
             <p className="font-medium">
-              {t.feedback}: {feedback.score} / 5
+              {t.feedback}: {feedback.score} / 4
             </p>
             <p className="mt-1 whitespace-pre-line">{feedback.text}</p>
           </div>

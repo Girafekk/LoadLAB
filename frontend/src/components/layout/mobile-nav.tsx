@@ -71,7 +71,7 @@ export function MobileNav() {
           </ul>
 
           {status !== "loading" && (
-            <ul className="mx-auto flex max-w-6xl flex-col border-t px-4 py-2">
+            <ul className="mx-auto flex max-w-6xl flex-col border-t px-4 py-2 sm:hidden">
               {user ? (
                 <>
                   {user.role === "admin" ? (

@@ -19,15 +19,12 @@ export default function LearnPage() {
       <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
         {course.title}
       </h1>
+
+      <CourseProgress />
+
       <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
         {learnContent.planIntro}
       </p>
-
-      <p className="mt-6 rounded-lg border bg-surface px-4 py-3 text-sm leading-relaxed text-muted-foreground">
-        {learnContent.publicationNote}
-      </p>
-
-      <CourseProgress />
 
       <p className="mt-10 text-sm">
         <Link href="/" className="font-medium text-brand underline-offset-4 hover:underline">

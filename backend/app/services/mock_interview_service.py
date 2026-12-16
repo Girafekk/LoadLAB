@@ -114,6 +114,8 @@ def _fallback_feedback(
     lowered = answer.casefold()
     words = re.findall(r"[A-Za-zА-Яа-яЁё0-9]{2,}", answer)
     meaningful = [word.casefold() for word in words if len(word) >= 4]
+    if re.search(r"\d+[.,]{2,}\d+", answer):
+        return 0, "Не удалось разобрать число. Укажите одно понятное значение и повторите ответ."
     if len(words) < 6 or len(meaningful) < 3:
         return (0, "Ответ слишком короткий. Назовите механизм, пример и ограничение.")
     if "не имеют значения" in lowered or "не имеет значения" in lowered or "не знаю" in lowered:
@@ -159,53 +161,69 @@ def _fallback_feedback(
 def _threshold_contradiction(
     answer: str, criteria: str | None = None, reference: str | None = None
 ) -> bool:
-    """Ловит явное противоречие: высокие метрики, но вывод «требования выполнены»."""
+    """Проверяет численный вывод по каждому порогу, не по отдельным словам."""
     source = f"{criteria or ''} {reference or ''} {answer}"
-    latency_match = re.search(
-        r"p9[59].*?(?:не выше|не более|≤|<=)\s*([\d.,]+)\s*(мс|с|ms|s)\b",
+    latency_limit = re.search(
+        r"p9[59].*?(?:не выше|не более|≤|<=)\s*([0-9]+(?:[.,][0-9]+)?)\s*(мс|с|ms|s)",
         source,
         re.IGNORECASE,
     )
-    error_match = re.search(
-        r"ошиб\w*.*?(?:не выше|не более|≤|<=)\s*([\d.,]+)\s*%",
+    error_limit = re.search(
+        r"ошиб\w*.*?(?:не выше|не более|≤|<=)\s*([0-9]+(?:[.,][0-9]+)?)\s*%",
         source,
         re.IGNORECASE,
     )
-    if latency_match is None and error_match is None:
+    if latency_limit is None and error_limit is None:
         return False
+    marker = re.search(r"(?:получили|замерили|результат|факт)", answer, re.IGNORECASE)
+    tail = answer[marker.end() :] if marker else answer
     observed_latency = re.search(
-        r"(?:получили|результат|факт)[^.]*?p95[^\d]{0,12}([\d.,]+)\s*(мс|с|ms|s)\b",
-        answer,
-        re.IGNORECASE,
+        r"p95[^\d]{0,16}([0-9]+(?:[.,][0-9]+)?)\s*(мс|с|ms|s)\b", tail, re.IGNORECASE
     )
     observed_error = re.search(
-        r"(?:получили|результат|факт)[^.]*?([\d.,]+)\s*%[^.]*ошиб",
-        answer,
+        r"([0-9]+(?:[.,][0-9]+)?)\s*%\s*ошиб|ошиб\w*[^\d]{0,20}([0-9]+(?:[.,][0-9]+)?)\s*%",
+        tail,
         re.IGNORECASE,
     )
-    over = False
-    if latency_match and observed_latency:
-        limit = float(latency_match.group(1).replace(",", "."))
-        limit_ms = limit if latency_match.group(2).lower() in {"мс", "ms"} else limit * 1000
+    if observed_latency is None and observed_error is None:
+        return False
+    latency_ok = error_ok = None
+    if latency_limit and observed_latency:
+        limit = float(latency_limit.group(1).replace(",", "."))
+        limit_ms = limit if latency_limit.group(2).lower() in {"мс", "ms"} else limit * 1000
         value = float(observed_latency.group(1).replace(",", "."))
         value_ms = value if observed_latency.group(2).lower() in {"мс", "ms"} else value * 1000
-        over = over or value_ms > limit_ms
-    if error_match and observed_error:
-        over = over or float(observed_error.group(1).replace(",", ".")) > float(
-            error_match.group(1).replace(",", ".")
-        )
-    if not over:
+        latency_ok = value_ms <= limit_ms
+    if error_limit and observed_error:
+        value = float((observed_error.group(1) or observed_error.group(2)).replace(",", "."))
+        error_ok = value <= float(error_limit.group(1).replace(",", "."))
+    if latency_ok is None and error_ok is None:
         return False
-    return bool(
-        re.search(r"требован\w*\s+выполн|всё\s+в\s+норме|норма\s+выполн", answer, re.IGNORECASE)
-    ) and not re.search(r"не\s+выполн|наруш", answer, re.IGNORECASE)
+    lowered = answer.casefold()
+    claims_failed = bool(
+        re.search(r"(?:оба|все|требован\w*)[^.\n]{0,40}(?:наруш|не\s+выполн)", lowered)
+    )
+    claims_passed = bool(
+        re.search(
+            r"(?:оба|все|требован\w*)[^.\n]{0,40}(?:выполн|пройден)|тест\s+пройден|всё\s+в\s+норме",
+            lowered,
+        )
+    ) and not re.search(r"не\s+выполн|наруш", lowered)
+    checks = [item for item in (latency_ok, error_ok) if item is not None]
+    if claims_failed and all(checks):
+        return True
+    if claims_passed and not all(checks):
+        return True
+    if claims_failed and len(checks) == 2 and sum(checks) == 1:
+        return True
+    return False
 
 
 def evaluate(
     question: str, answer: str, reference: str | None = None, criteria: str | None = None
 ) -> tuple[int, str]:
     system = (
-        "Ты интервьюер Junior Load Tester. Оцени ответ по шкале 0–5, сверяясь "
+        "Ты интервьюер Junior Load Tester. Оцени ответ по шкале 0–4, сверяясь "
         "с эталоном, если он дан. Поощряй простое объяснение своими словами, "
         "бытовой пример и честную границу; не требуй заученных определений. "
         "Пиши разбор простым русским языком, короткими предложениями. "
@@ -229,7 +247,7 @@ def evaluate(
                 data = json.loads(match.group(0))
                 score = int(data.get("score", 0))
                 feedback = str(data.get("feedback", "")).strip()
-                if 0 <= score <= 5 and feedback:
+                if 0 <= score <= 4 and feedback:
                     return score, feedback.replace("\x00", "")[:2_000]
             except (ValueError, TypeError, json.JSONDecodeError):
                 pass
