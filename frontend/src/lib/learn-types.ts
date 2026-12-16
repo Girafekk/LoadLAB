@@ -93,6 +93,7 @@ export type QuizQuestionResult = {
   is_correct: boolean;
   selected_option_ids: number[];
   correct_option_ids: number[];
+  option_feedback?: Record<number, string>;
   explanation: string;
 };
 

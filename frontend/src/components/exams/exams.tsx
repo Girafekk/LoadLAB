@@ -162,7 +162,7 @@ export function Exams() {
         <section className="mt-6 space-y-4">
           <p className="text-sm text-muted-foreground">{t.choose}</p>
           {questions.map((question, index) => (
-            <fieldset key={question.id} className="rounded-xl border bg-card p-4">
+            <fieldset key={question.id} disabled={submitting} className="rounded-xl border bg-card p-4">
               <legend className="px-1 text-sm font-medium">{index + 1}. {question.text}</legend>
               <div className="mt-3 space-y-2">
                 {question.options.map((option) => (
@@ -194,7 +194,24 @@ export function Exams() {
                 <Badge variant={detail.correct ? "secondary" : "destructive"}>
                   {detail.correct ? "Верно" : "Ошибка"} · вопрос {index + 1}
                 </Badge>
-                <p className="mt-2 text-muted-foreground">{detail.explanation}</p>
+                {detail.option_feedback && Object.keys(detail.option_feedback).length > 0 ? (
+                  questions.find((q) => q.id === detail.question_id)?.options.map((option) => {
+                    const correct = detail.correct_option_ids.includes(option.id);
+                    const selected = detail.selected_option_ids ?? answers[detail.question_id];
+                    const chosen = selected?.includes(option.id);
+                    if (!correct && !chosen) return null;
+                    return (
+                      <div key={option.id} className="mt-2">
+                        <p className="font-medium">
+                          {correct ? (chosen ? "Верно" : "Пропущено") : "Ошибка"} · {option.text}
+                        </p>
+                        <p className="text-muted-foreground">{detail.option_feedback?.[option.id]}</p>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="mt-2 whitespace-pre-line text-muted-foreground">{detail.explanation}</p>
+                )}
               </div>
             ))}
           </div>

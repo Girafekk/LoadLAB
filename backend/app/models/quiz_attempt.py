@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -43,3 +43,14 @@ class QuizAttempt(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+
+
+class QuizAttemptReview(Base):
+    """Итог проверки на момент сдачи, включая разбор по ID вариантов."""
+
+    __tablename__ = "quiz_attempt_reviews"
+
+    attempt_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("quiz_attempts.id", ondelete="CASCADE"), primary_key=True
+    )
+    questions: Mapped[list[dict]] = mapped_column(JSON)

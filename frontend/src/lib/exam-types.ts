@@ -31,6 +31,8 @@ export type ExamResult = {
     question_id: number;
     correct: boolean;
     correct_option_ids: number[];
+    selected_option_ids?: number[];
+    option_feedback?: Record<number, string>;
     explanation: string;
   }[];
 };

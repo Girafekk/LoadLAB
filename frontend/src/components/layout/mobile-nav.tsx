@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { authContent } from "@/content/auth";
+import { cn } from "@/lib/utils";
 import { siteConfig } from "@/lib/site-config";
 
 const { menu } = authContent;
@@ -71,7 +72,7 @@ export function MobileNav() {
           </ul>
 
           {status !== "loading" && (
-            <ul className="mx-auto flex max-w-6xl flex-col border-t px-4 py-2 sm:hidden">
+            <ul className={cn("mx-auto flex max-w-6xl flex-col border-t px-4 py-2", user && "sm:hidden")}>
               {user ? (
                 <>
                   {user.role === "admin" ? (
@@ -104,7 +105,7 @@ export function MobileNav() {
                 </>
               ) : (
                 <>
-                  <li>
+                  <li className="sm:hidden">
                     <Link href="/login" onClick={close} className={ITEM_CLASSES}>
                       {menu.login}
                     </Link>

@@ -28,6 +28,7 @@ from app.schemas.mock_interview import (
     MockSession,
 )
 from app.services import ai_teacher_service, privacy
+from app.services.thresholds import assess_thresholds
 
 
 class MockInterviewError(Exception):
@@ -116,19 +117,17 @@ def _fallback_feedback(
     meaningful = [word.casefold() for word in words if len(word) >= 4]
     if re.search(r"\d+[.,]{2,}\d+", answer):
         return 0, "Не удалось разобрать число. Укажите одно понятное значение и повторите ответ."
-    if len(words) < 6 or len(meaningful) < 3:
-        return (0, "Ответ слишком короткий. Назовите механизм, пример и ограничение.")
     if "не имеют значения" in lowered or "не имеет значения" in lowered or "не знаю" in lowered:
         return 0, "Ответ не показывает понимания. Сформулируйте механизм и проверяемый пример."
-    if ("100%" in answer or "100 %" in answer) and ("ошиб" in lowered or "допустим" in lowered):
-        return 1, "Утверждение противоречит разумной норме ошибок. Уточните допустимую долю и окно."
-    if "любые результаты допустимы" in lowered:
-        return 1, "Ответ принимает любые результаты, поэтому не проверяет качество системы."
-    if _threshold_contradiction(answer, criteria, reference):
-        return (
-            1,
-            "Вывод противоречит указанным метрикам и порогам. Сверьте наблюдения с требованиями.",
-        )
+    if "любые результаты допустимы" in lowered or re.search(
+        r"(?:100\s*%\s*ошиб\w*\s+допустим|допустим\w*\s+100\s*%\s*ошиб)", lowered
+    ):
+        return 1, "Уточните допустимую долю ошибок и окно наблюдения."
+    assessment = assess_thresholds(lowered, criteria or "", reference or "")
+    if assessment and assessment[0] <= 1:
+        return assessment
+    if not assessment and (len(words) < 6 or len(meaningful) < 3):
+        return 0, "Ответ слишком короткий. Назовите механизм, пример и ограничение."
     score = 1
     source = f"{criteria or ''} {reference or ''}"
     keywords = {
@@ -138,7 +137,7 @@ def _fallback_feedback(
         not in {"который", "которая", "которые", "чтобы", "можно", "нужно", "после", "случай"}
     }
     hits = sum(1 for word in keywords if word in lowered)
-    if hits == 0:
+    if hits == 0 and not assessment:
         return (
             1,
             "Ответ не содержит существенных признаков темы. Сверьтесь с критериями и эталоном.",
@@ -151,72 +150,13 @@ def _fallback_feedback(
         score = 4
     if hits >= 2 and re.search(r"\d", answer) and len(meaningful) >= 8:
         score = min(score + 1, 4)
+    if assessment:
+        return min(max(2, score), assessment[0]), assessment[1]
     return (
         score,
         "Локальная самопроверка: сверьте механизм, пример и границы с эталоном; "
         "это не оценка экзаменатора.",
     )
-
-
-def _threshold_contradiction(
-    answer: str, criteria: str | None = None, reference: str | None = None
-) -> bool:
-    """Проверяет численный вывод по каждому порогу, не по отдельным словам."""
-    source = f"{criteria or ''} {reference or ''} {answer}"
-    latency_limit = re.search(
-        r"p9[59].*?(?:не выше|не более|≤|<=)\s*([0-9]+(?:[.,][0-9]+)?)\s*(мс|с|ms|s)",
-        source,
-        re.IGNORECASE,
-    )
-    error_limit = re.search(
-        r"ошиб\w*.*?(?:не выше|не более|≤|<=)\s*([0-9]+(?:[.,][0-9]+)?)\s*%",
-        source,
-        re.IGNORECASE,
-    )
-    if latency_limit is None and error_limit is None:
-        return False
-    marker = re.search(r"(?:получили|замерили|результат|факт)", answer, re.IGNORECASE)
-    tail = answer[marker.end() :] if marker else answer
-    observed_latency = re.search(
-        r"p95[^\d]{0,16}([0-9]+(?:[.,][0-9]+)?)\s*(мс|с|ms|s)\b", tail, re.IGNORECASE
-    )
-    observed_error = re.search(
-        r"([0-9]+(?:[.,][0-9]+)?)\s*%\s*ошиб|ошиб\w*[^\d]{0,20}([0-9]+(?:[.,][0-9]+)?)\s*%",
-        tail,
-        re.IGNORECASE,
-    )
-    if observed_latency is None and observed_error is None:
-        return False
-    latency_ok = error_ok = None
-    if latency_limit and observed_latency:
-        limit = float(latency_limit.group(1).replace(",", "."))
-        limit_ms = limit if latency_limit.group(2).lower() in {"мс", "ms"} else limit * 1000
-        value = float(observed_latency.group(1).replace(",", "."))
-        value_ms = value if observed_latency.group(2).lower() in {"мс", "ms"} else value * 1000
-        latency_ok = value_ms <= limit_ms
-    if error_limit and observed_error:
-        value = float((observed_error.group(1) or observed_error.group(2)).replace(",", "."))
-        error_ok = value <= float(error_limit.group(1).replace(",", "."))
-    if latency_ok is None and error_ok is None:
-        return False
-    lowered = answer.casefold()
-    claims_failed = bool(
-        re.search(r"(?:оба|все|требован\w*)[^.\n]{0,40}(?:наруш|не\s+выполн)", lowered)
-    )
-    claims_passed = bool(
-        re.search(
-            r"(?:оба|все|требован\w*)[^.\n]{0,40}(?:выполн|пройден)|тест\s+пройден|всё\s+в\s+норме",
-            lowered,
-        )
-    ) and not re.search(r"не\s+выполн|наруш", lowered)
-    checks = [item for item in (latency_ok, error_ok) if item is not None]
-    if claims_failed and all(checks):
-        return True
-    if claims_passed and not all(checks):
-        return True
-    if claims_failed and len(checks) == 2 and sum(checks) == 1:
-        return True
-    return False
 
 
 def evaluate(

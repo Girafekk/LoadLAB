@@ -200,3 +200,30 @@ def test_final_exam_uses_core_but_optional_module_is_available(api_client, db_se
     db_session.commit()
     assert api_client.post("/api/v1/exams/start", json={"module_id": None}).status_code == 422
     assert _start(api_client, extra)["total"] == 10
+
+
+def test_exam_feedback_matches_submitted_option_ids(api_client, db_session):
+    from app.db.content.pilot_quiz_fixes import PILOT_QUIZ_FIXES
+
+    _prepare(db_session)
+    register(api_client, email="review-exam@example.com")
+    question = next(q for q in db_session.scalars(select(QuizQuestion)) if len(q.options) == 4)
+    pilot = PILOT_QUIZ_FIXES["w8-l1", 5]
+    question.text = pilot["text"]
+    question.explanation = pilot["explanation"]
+    for option, (text, correct) in zip(question.options, pilot["options"], strict=True):
+        option.text, option.is_correct = text, correct
+    db_session.flush()
+    attempt = _start(api_client, db_session.scalar(select(Module.id).order_by(Module.id)))
+    assert all("option_feedback" not in q for q in attempt["questions"])
+    answers = _answers_from_db(db_session, attempt)
+    chosen = [o.id for o in question.options if not o.is_correct][:2]
+    next(a for a in answers if a["question_id"] == question.id)["option_ids"] = chosen
+    response = api_client.post(
+        "/api/v1/exams/submit", json={"attempt_id": attempt["attempt_id"], "answers": answers}
+    )
+    assert response.status_code == 200
+    detail = next(d for d in response.json()["details"] if d["question_id"] == question.id)
+    assert not detail["correct"] and detail["selected_option_ids"] == sorted(chosen)
+    for option in question.options:
+        assert detail["option_feedback"][str(option.id)] == pilot["feedback"][option.text]

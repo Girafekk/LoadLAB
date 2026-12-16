@@ -12,6 +12,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.models.quiz_attempt import QuizAttempt
     from app.models.quiz_option import QuizOption
+    from app.models.quiz_question import QuizQuestion
 
 # Выбранные варианты: отдельная таблица, чтобы база сама следила за ссылочной
 # целостностью. Дубликат «ответ + вариант» невозможен из-за составного ключа.
@@ -49,6 +50,7 @@ class QuizAttemptAnswer(Base):
     is_correct: Mapped[bool] = mapped_column(Boolean)
 
     attempt: Mapped[QuizAttempt] = relationship(back_populates="answers")
+    question: Mapped[QuizQuestion] = relationship()
     selected_options: Mapped[list[QuizOption]] = relationship(
         secondary=quiz_attempt_selected_options,
         passive_deletes=True,

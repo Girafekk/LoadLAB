@@ -150,7 +150,7 @@ export function CourseProgress() {
                 href={`/learn/lessons/${progress.last_completed_lesson_id}`}
                 className={cn(
                   buttonVariants({ variant: "outline", size: "lg" }),
-                  "max-w-full whitespace-normal px-4 text-balance",
+                  "h-auto min-h-10 max-w-full whitespace-normal px-4 py-2 text-balance",
                 )}
               >
                 {t.review}

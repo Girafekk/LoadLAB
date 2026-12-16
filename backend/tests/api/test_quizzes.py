@@ -493,3 +493,39 @@ def test_history_is_limited_but_total_and_best_use_all_attempts(
     assert len(body["attempts"]) == 2
     assert body["attempts_total"] == 3
     assert body["best_percent"] == 100
+
+
+def test_attempt_feedback_is_private_and_stable(api_client, db_session):
+    from app.db.content.pilot_quiz_fixes import PILOT_QUIZ_FIXES
+    from app.models.quiz_attempt import QuizAttemptReview
+
+    lesson_id = _prepare(db_session)
+    _login(api_client)
+    question = next(q for q in _questions(db_session) if len(q.options) == 4)
+    review = PILOT_QUIZ_FIXES["w8-l1", 5]
+    question.text = review["text"]
+    question.explanation = review["explanation"]
+    for option, (text, correct) in zip(question.options, reversed(review["options"]), strict=True):
+        option.text, option.is_correct = text, correct
+    db_session.flush()
+    url = f"/api/v1/lessons/{lesson_id}/quiz"
+    assert "option_feedback" not in api_client.get(url).text
+    answers = _correct_answers(db_session)
+    wrong = next(o for o in question.options if not o.is_correct)
+    next(a for a in answers if a["question_id"] == question.id)["option_ids"] = [wrong.id]
+    payload = {"answers": answers, "client_token": "snapshot-test"}
+    first = api_client.post(url + "/attempts", json=payload).json()
+    item = next(q for q in first["questions"] if q["question_id"] == question.id)
+    assert not item["is_correct"]
+    assert item["option_feedback"] == {
+        str(o.id): review["feedback"][o.text] for o in question.options
+    }
+    question.explanation = "Изменённый разбор"
+    db_session.flush()
+    assert api_client.post(url + "/attempts", json=payload).json() == first
+    # Для попыток до миграции доступен прежний общий разбор.
+    db_session.delete(db_session.get(QuizAttemptReview, first["id"]))
+    db_session.flush()
+    old = api_client.post(url + "/attempts", json=payload).json()
+    legacy = next(q for q in old["questions"] if q["question_id"] == question.id)
+    assert legacy["explanation"] == question.explanation and not legacy["option_feedback"]

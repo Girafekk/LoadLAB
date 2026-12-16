@@ -13,6 +13,7 @@ from app.api.deps import get_current_user
 from app.db.curriculum_data import COURSE
 from app.db.session import get_db
 from app.models import Course, ExamAttempt, Lesson, Module, Quiz, QuizQuestion, User
+from app.services.option_feedback import option_feedback
 
 router = APIRouter(prefix="/exams", tags=["Экзамены"])
 
@@ -176,7 +177,9 @@ def submit(
                 "question_id": item.id,
                 "correct": is_correct,
                 "correct_option_ids": sorted(correct),
+                "selected_option_ids": sorted(answer.option_ids),
                 "explanation": item.explanation,
+                "option_feedback": option_feedback(item),
             }
         )
 

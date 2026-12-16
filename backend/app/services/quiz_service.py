@@ -7,10 +7,11 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Quiz, QuizAttempt, QuizAttemptAnswer, QuizOption, QuizQuestion, User
+from app.models.quiz_attempt import QuizAttemptReview
 from app.schemas.quiz import (
     QuizAnswerInput,
     QuizAttemptCreate,
@@ -23,6 +24,7 @@ from app.schemas.quiz import (
     QuizWithHistory,
 )
 from app.services import course_service
+from app.services.option_feedback import option_feedback
 
 # Сколько последних попыток показывать в истории.
 HISTORY_LIMIT = 50
@@ -202,19 +204,30 @@ def _validate_answers(
     return selected
 
 
-def _attempt_result(attempt: QuizAttempt) -> QuizAttemptResult:
-    questions = [
-        QuizQuestionResult(
-            question_id=answer.question_id,
-            is_correct=answer.is_correct,
-            selected_option_ids=sorted(option.id for option in answer.selected_options),
-            correct_option_ids=sorted(
-                option.id for option in answer.question.options if option.is_correct
-            ),
-            explanation=answer.question.explanation,
-        )
-        for answer in attempt.answers
-    ]
+def _reviews_enabled(db: Session) -> bool:
+    # Старые установки продолжают принимать ответы до применения миграции.
+    return inspect(db.connection()).has_table(QuizAttemptReview.__tablename__)
+
+
+def _attempt_result(db: Session, attempt: QuizAttempt) -> QuizAttemptResult:
+    snapshot = db.get(QuizAttemptReview, attempt.id) if _reviews_enabled(db) else None
+    questions = (
+        [QuizQuestionResult.model_validate(row) for row in snapshot.questions]
+        if snapshot is not None
+        else [
+            QuizQuestionResult(
+                question_id=answer.question_id,
+                is_correct=answer.is_correct,
+                selected_option_ids=sorted(option.id for option in answer.selected_options),
+                correct_option_ids=sorted(
+                    option.id for option in answer.question.options if option.is_correct
+                ),
+                explanation=answer.question.explanation,
+                option_feedback=option_feedback(answer.question),
+            )
+            for answer in attempt.answers
+        ]
+    )
     return QuizAttemptResult(
         id=attempt.id,
         score=attempt.score,
@@ -260,7 +273,7 @@ def submit_attempt(
             }
             if stored != selected:
                 raise QuizDuplicateError("С этим ключом уже сохранён другой набор ответов")
-            return _attempt_result(existing)
+            return _attempt_result(db, existing)
     recent = db.scalar(
         select(QuizAttempt)
         .where(QuizAttempt.quiz_id == quiz.id, QuizAttempt.user_id == user.id)
@@ -302,6 +315,7 @@ def submit_attempt(
                     option.id for option in question.options if option.id in correct_ids
                 ],
                 explanation=question.explanation,
+                option_feedback=option_feedback(question),
             )
         )
 
@@ -323,6 +337,13 @@ def submit_attempt(
                 question_id=question.id,
                 is_correct=is_correct,
                 selected_options=chosen_options,
+            )
+        )
+    if _reviews_enabled(db):
+        db.add(
+            QuizAttemptReview(
+                attempt_id=attempt.id,
+                questions=[item.model_dump(mode="json") for item in results],
             )
         )
     db.commit()

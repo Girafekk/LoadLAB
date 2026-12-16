@@ -77,6 +77,7 @@ class QuizQuestionResult(BaseModel):
     is_correct: bool
     selected_option_ids: list[int]
     correct_option_ids: list[int]
+    option_feedback: dict[int, str] = Field(default_factory=dict)
     explanation: str
 
 

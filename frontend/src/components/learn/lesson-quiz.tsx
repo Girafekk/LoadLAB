@@ -312,6 +312,7 @@ export function LessonQuiz({ lessonId }: { lessonId: number }) {
                       ? review.selected_option_ids.includes(option.id)
                       : chosen.includes(option.id);
                     const correct = review?.correct_option_ids.includes(option.id) ?? false;
+                    const reason = review?.option_feedback?.[option.id];
                     const wrongSelected = Boolean(review) && selected && !correct;
                     return (
                       <label
@@ -345,6 +346,9 @@ export function LessonQuiz({ lessonId }: { lessonId: number }) {
                               {t.yourAnswer}
                             </span>
                           ) : null}
+                          {reason && (selected || correct) ? (
+                            <span className="mt-1 block text-muted-foreground">{reason}</span>
+                          ) : null}
                         </span>
                       </label>
                     );
@@ -352,8 +356,8 @@ export function LessonQuiz({ lessonId }: { lessonId: number }) {
                 </div>
               </fieldset>
 
-              {review ? (
-                <div className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm leading-relaxed">
+              {review && !question.options.every((option) => review.option_feedback?.[option.id]) ? (
+                <div className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm leading-relaxed whitespace-pre-line">
                   <span className="font-medium">{t.explanation}: </span>
                   {review.explanation}
                 </div>
