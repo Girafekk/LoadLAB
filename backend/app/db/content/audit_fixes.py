@@ -7,6 +7,7 @@ import re
 from app.db.content.lesson1_fixes import LESSON1_QUIZ
 from app.db.content.lesson_fixes import LESSON_FIXES
 from app.db.content.pilot_quiz_fixes import PILOT_QUIZ_FIXES
+from app.db.content.sequence_fixes import SEQUENCE_QUESTIONS, SEQUENCE_REPLACEMENTS
 
 FIXES = {
     ("w4-l1", 2): {
@@ -56,3 +57,20 @@ def apply_audit_fixes(weeks: dict) -> None:
         question["text"] = fix["text"]
         question["explanation"] = fix["explanation"]
         question["options"] = fix["options"]
+    for (key, position), fix in SEQUENCE_QUESTIONS.items():
+        match = re.fullmatch(r"w(\d+)-l(\d+)", key)
+        if match is None:
+            continue
+        question = weeks[int(match.group(1))][int(match.group(2)) - 1]["questions"][position - 1]
+        question.update(fix)
+    for (key, position), replacements in SEQUENCE_REPLACEMENTS.items():
+        match = re.fullmatch(r"w(\d+)-l(\d+)", key)
+        if match is None:
+            continue
+        question = weeks[int(match.group(1))][int(match.group(2)) - 1]["questions"][position - 1]
+        for old, new in replacements:
+            question["text"] = question["text"].replace(old, new)
+            question["explanation"] = question["explanation"].replace(old, new)
+            question["options"] = tuple(
+                (text.replace(old, new), correct) for text, correct in question["options"]
+            )
