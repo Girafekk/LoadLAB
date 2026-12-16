@@ -122,6 +122,11 @@ def _fallback_feedback(
         return 1, "Утверждение противоречит разумной норме ошибок. Уточните допустимую долю и окно."
     if "любые результаты допустимы" in lowered:
         return 1, "Ответ принимает любые результаты, поэтому не проверяет качество системы."
+    if _threshold_contradiction(answer, criteria, reference):
+        return (
+            1,
+            "Вывод противоречит указанным метрикам и порогам. Сверьте наблюдения с требованиями.",
+        )
     score = 1
     source = f"{criteria or ''} {reference or ''}"
     keywords = {
@@ -149,6 +154,51 @@ def _fallback_feedback(
         "Локальная самопроверка: сверьте механизм, пример и границы с эталоном; "
         "это не оценка экзаменатора.",
     )
+
+
+def _threshold_contradiction(
+    answer: str, criteria: str | None = None, reference: str | None = None
+) -> bool:
+    """Ловит явное противоречие: высокие метрики, но вывод «требования выполнены»."""
+    source = f"{criteria or ''} {reference or ''} {answer}"
+    latency_match = re.search(
+        r"p9[59].*?(?:не выше|не более|≤|<=)\s*([\d.,]+)\s*(мс|с|ms|s)\b",
+        source,
+        re.IGNORECASE,
+    )
+    error_match = re.search(
+        r"ошиб\w*.*?(?:не выше|не более|≤|<=)\s*([\d.,]+)\s*%",
+        source,
+        re.IGNORECASE,
+    )
+    if latency_match is None and error_match is None:
+        return False
+    observed_latency = re.search(
+        r"(?:получили|результат|факт)[^.]*?p95[^\d]{0,12}([\d.,]+)\s*(мс|с|ms|s)\b",
+        answer,
+        re.IGNORECASE,
+    )
+    observed_error = re.search(
+        r"(?:получили|результат|факт)[^.]*?([\d.,]+)\s*%[^.]*ошиб",
+        answer,
+        re.IGNORECASE,
+    )
+    over = False
+    if latency_match and observed_latency:
+        limit = float(latency_match.group(1).replace(",", "."))
+        limit_ms = limit if latency_match.group(2).lower() in {"мс", "ms"} else limit * 1000
+        value = float(observed_latency.group(1).replace(",", "."))
+        value_ms = value if observed_latency.group(2).lower() in {"мс", "ms"} else value * 1000
+        over = over or value_ms > limit_ms
+    if error_match and observed_error:
+        over = over or float(observed_error.group(1).replace(",", ".")) > float(
+            error_match.group(1).replace(",", ".")
+        )
+    if not over:
+        return False
+    return bool(
+        re.search(r"требован\w*\s+выполн|всё\s+в\s+норме|норма\s+выполн", answer, re.IGNORECASE)
+    ) and not re.search(r"не\s+выполн|наруш", answer, re.IGNORECASE)
 
 
 def evaluate(

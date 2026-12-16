@@ -36,6 +36,25 @@ def test_fallback_rejects_filler_but_rewards_substance():
     assert good_score >= 4
 
 
+def test_fallback_rejects_contradictory_threshold_verdict():
+    reference = "Для учебного магазина p95 HTTP-проб чтения не выше 2 с, доля ошибок не выше 1%."
+    criteria = "- Упомянуть p95 и долю ошибок\n- Сравнить фактические значения с порогами"
+    bad, _ = _fallback_feedback(
+        "Для учебного магазина целевые показатели: p95 не выше 2 с, ошибок не выше 1%. "
+        "Получили p95 20 с и 99% ошибок. Оба требования выполнены.",
+        criteria,
+        reference,
+    )
+    good, _ = _fallback_feedback(
+        "Для учебного магазина целевые показатели: p95 не выше 2 с, ошибок не выше 1%. "
+        "Получили p95 20 с и 99% ошибок. Оба требования нарушены.",
+        criteria,
+        reference,
+    )
+    assert bad <= 1
+    assert good > bad
+
+
 def test_mock_interview_requires_auth(api_client):
     assert api_client.post("/api/v1/mock-interviews").status_code == 401
 
